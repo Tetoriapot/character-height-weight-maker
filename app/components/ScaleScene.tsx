@@ -1,6 +1,6 @@
 import { useId } from "react";
 import {
-  characterName, landmarks, profileFor, slotLabel, DEFAULT_OVERLAY_SPACING, overlayLayout,
+  characterName, landmarks, profileFor, slotLabel, DEFAULT_OVERLAY_SPACING, overlayLayout, automaticLayerOrder,
   DEFAULT_OVERLAY_TRANSPARENCY, overlayPaint, type Character,
 } from "../lib/character";
 import Silhouette from "./MannequinSilhouette";
@@ -174,12 +174,13 @@ function BodyGuides({ character, index, cx, pointX = cx, reach, baseY, pixelsPer
 type GroupProps = { characters: Character[]; showGuides: boolean };
 
 type OverlaySettings = {
+  layerOrder?: number[];
   frontSlot: number; overlaySpacing: number; individualSpacing: boolean;
   overlayTransparency: number; individualTransparency: boolean;
 };
 
 function OverlayScene({
-  characters, showGuides, frontSlot, description, overlaySpacing, individualSpacing, overlayTransparency, individualTransparency,
+  characters, showGuides, frontSlot, layerOrder, description, overlaySpacing, individualSpacing, overlayTransparency, individualTransparency,
 }: GroupProps & OverlaySettings & { description: string }) {
   const baseY = 430;
   const { pixelsPerCm, pad, positions } = overlayLayout(characters, overlaySpacing, individualSpacing);
@@ -189,7 +190,8 @@ function OverlayScene({
   }));
   const front = figures[frontSlot];
   const ranked = [...figures].sort((a, b) => a.top - b.top);
-  const layers = [...ranked.filter(f => f.i !== frontSlot), front];
+  // SVG paints the last figure on top.
+  const layers = (layerOrder ?? automaticLayerOrder(characters, frontSlot)).map(i => figures[i]).reverse();
   // Balance labels by horizontal position, keeping slot order for coincident figures.
   const remaining = [Math.ceil(figures.length / 2), Math.floor(figures.length / 2)];
   const left = new Set([...figures].sort((a, b) => a.cx - b.cx).slice(0, remaining[0]).map(f => f.i));
@@ -228,7 +230,7 @@ function OverlayScene({
 }
 
 export function GroupScene({
-  characters, showGuides, frontSlot, overlaySpacing = DEFAULT_OVERLAY_SPACING, individualSpacing = false,
+  characters, showGuides, frontSlot, layerOrder, overlaySpacing = DEFAULT_OVERLAY_SPACING, individualSpacing = false,
   overlayTransparency = DEFAULT_OVERLAY_TRANSPARENCY, individualTransparency = false,
 }: GroupProps & Partial<OverlaySettings>) {
   const heights = characters.map((c) => c.height);
@@ -238,7 +240,7 @@ export function GroupScene({
   return <div className="group-scene">
     <div className="group-range">最大の身長差 <strong>{range}cm</strong></div>
     {frontSlot !== undefined
-      ? <OverlayScene characters={characters} frontSlot={frontSlot} description={description} showGuides={showGuides}
+      ? <OverlayScene characters={characters} frontSlot={frontSlot} layerOrder={layerOrder} description={description} showGuides={showGuides}
           overlaySpacing={overlaySpacing} individualSpacing={individualSpacing}
           overlayTransparency={overlayTransparency} individualTransparency={individualTransparency} />
       : <LineupScene characters={characters} tallest={tallest} description={description} showGuides={showGuides} />}

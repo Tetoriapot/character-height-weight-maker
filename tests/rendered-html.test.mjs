@@ -326,6 +326,32 @@ test("each horizontal slider moves only its own silhouette, leader and guide anc
   }
 });
 
+test("manual layers paint back to front without moving, recoloring or relabeling characters", async () => {
+  const { GroupScene } = await loadComponent("ScaleScene", {
+    "./MannequinSilhouette": await loadSilhouette(),
+    "./objectOutlines": { objectOutlines },
+  });
+  for (let n = 2; n <= character.MAX_CHARACTERS; n++) {
+    const characters = Array.from({ length: n }, (_, i) => ({
+      ...character.newCharacter(), height: 153 + i % 4, transparency: i * 7, offsetX: 90 - i * 16,
+    }));
+    const draw = (frontSlot, layerOrder) => renderToStaticMarkup(createElement(GroupScene, {
+      characters, frontSlot, layerOrder, showGuides: true, individualTransparency: true, individualSpacing: true,
+    }));
+    const layers = svg => [...svg.matchAll(/class="group-person slot-(\d+)[^"]*"[^>]*><g [^>]*transform="[^"]+"/g)];
+    const order = characters.map((_, i) => i).reverse();
+    for (const front of [0, n - 1]) {
+      const moved = character.moveLayer(order, front, 0);
+      const manual = draw(front, moved);
+      assert.deepEqual(layers(manual).map(m => Number(m[1])), [...moved].reverse());
+      assert.deepEqual(layers(manual).map(m => m[0]).sort(), layers(draw(front)).map(m => m[0]).sort());
+      assert.ok(manual.includes('class="body-guides guides-' + front + '"'));
+      assert.ok(manual.includes('class="overlay-marker slot-' + front + ' foreground"'));
+    }
+    assert.equal(draw(undefined, order), draw(undefined));
+  }
+});
+
 test("keeps editable BMI and comparison data external", async () => {
   const [bmiSource, comparisonSource, packageSource] = await Promise.all([
     readFile(new URL("../app/data/bmi-profiles.json", import.meta.url), "utf8"),

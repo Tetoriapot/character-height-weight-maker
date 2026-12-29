@@ -4,6 +4,7 @@ import {
   initialState, newCharacter, normalizeCharacter, normalizeState, normalizeLibrary,
   weightFor, bmiFor, lockWeight, regenerate, landmarks, pairNotes,
   sharePayload, encodeShare, decodeShare, MAX_SAVED, MAX_CHARACTERS, characterName,
+  automaticLayerOrder, moveLayer, insertLayer, removeLayer,
 } from "../app/lib/character.ts";
 
 test("legacy characters and shares use standard proportions and keep name, body and weight", () => {
@@ -162,6 +163,62 @@ test("legacy and malformed offsets fall back to automatic positions and zero sta
     const draft = { ...initialState(), overlay: true, individualSpacing: true, characters: [c, newCharacter()] };
     assert.equal(decodeShare("#c=" + encodeShare(draft)).characters[0].offsetX, expected);
   }
+});
+
+test("moving a layer keeps all other relative positions and restoring it reverses renumbering", () => {
+  for (let n = 2; n <= MAX_CHARACTERS; n++) {
+    const cast = Array.from({ length: n }, (_, i) => ({ ...newCharacter(), height: 155 + i % 3 }));
+    const order = automaticLayerOrder(cast, 1);
+    const original = cast.map((_, i) => i).filter(i => i !== 1).sort((a, b) => cast[b].height - cast[a].height);
+    assert.deepEqual(order, [1, ...original.reverse()]);
+    for (const slot of order) {
+      for (let position = 0; position < n; position++) {
+        const moved = moveLayer(order, slot, position);
+        assert.equal(moved[position], slot);
+        assert.deepEqual(moved.filter(i => i !== slot), order.filter(i => i !== slot));
+        const remaining = removeLayer(moved, slot);
+        assert.deepEqual(insertLayer(remaining, slot, position), moved);
+        assert.deepEqual([...remaining].sort((a, b) => a - b), Array.from({ length: n - 1 }, (_, i) => i));
+      }
+    }
+    if (n < MAX_CHARACTERS) assert.deepEqual(insertLayer(order, n), [...order, n]);
+  }
+});
+
+test("custom order follows comparisons, survives sharing, and skips inactive settings", () => {
+  const characters = Array.from({ length: MAX_CHARACTERS }, (_, i) => ({
+    ...newCharacter(), name: "名".repeat(40), transparency: i * 8, offsetX: i * 12 - 70,
+  }));
+  const layerOrder = [5, 7, 3, 9, 8, 4, 0, 11, 2, 1, 10, 6];
+  const draft = { ...initialState(), characters, overlay: true, layerOrder, frontSlot: 5,
+    individualSpacing: true, individualTransparency: true };
+  for (const variant of [{}, { overlay: false }, { mode: "object" }]) {
+    const state = { ...draft, ...variant };
+    assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))), state);
+    const hash = "#c=" + encodeShare(state);
+    assert.ok(hash.length < 6000);
+    const shared = decodeShare(hash);
+    if (state.mode === "pair" && state.overlay) {
+      assert.deepEqual(shared.layerOrder, layerOrder);
+      assert.equal(shared.frontSlot, layerOrder[0]);
+      assert.deepEqual(sharePayload(shared), sharePayload(state));
+    } else {
+      assert.equal(shared.layerOrder, undefined);
+      assert.ok(!("layerOrder" in sharePayload(state)));
+    }
+  }
+});
+
+test("older or malformed orders use the existing foreground and automatic order", () => {
+  const state = { ...initialState(), overlay: true, frontSlot: 1 };
+  for (const layerOrder of [undefined, null, {}, "1,0", [], [0], [0, 0], [1, 0, 2], [1, 2], [-1, 1], [0.5, 1], ["0", 1]]) {
+    const draft = { ...state, layerOrder };
+    assert.deepEqual(normalizeState(draft), state);
+    const shared = decodeShare("#c=" + encodeShare(draft));
+    assert.equal(shared.frontSlot, 1);
+    assert.equal(shared.layerOrder, undefined);
+  }
+  assert.equal(normalizeState({ ...state, layerOrder: [0, 1] }).frontSlot, 0);
 });
 
 test("existing links stay side by side and invalid foreground selections fall back to A", () => {

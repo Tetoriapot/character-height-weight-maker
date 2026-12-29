@@ -7,6 +7,7 @@ import { ComparisonIcon, GroupScene, ScaleScene } from "./ScaleScene";
 import {
   slotLabel, newCharacter, genders, comparisons, profileFor, weightFor, bmiFor, characterName, landmarks, pairNotes,
   initialState, normalizeState, normalizeCharacter, normalizeLibrary, regenerate, encodeShare, decodeShare,
+  automaticLayerOrder, moveLayer, insertLayer, removeLayer,
   STORAGE_KEY, LEGACY_KEY, LIBRARY_KEY, MAX_SAVED, MAX_CHARACTERS,
   DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING, DEFAULT_OVERLAY_TRANSPARENCY, overlayLayout, overlayPaint,
   type Character, type MakerState, type SavedCharacter,
@@ -95,6 +96,39 @@ function OverlayAdjustment({ kind, state, change, changeCharacter }: {
   </div>;
 }
 
+function LayerOrder({ state, onChange }: {
+  state: MakerState; onChange: (order: number[] | undefined) => void;
+}) {
+  const { characters, frontSlot, layerOrder } = state;
+  const order = layerOrder ?? automaticLayerOrder(characters, frontSlot);
+  return <div className="overlay-adjustment layer-order" role="group" aria-label="シルエットの重なり順">
+    <div className="overlay-mode">
+      <span>重なり順<small>1番目が最前面</small></span>
+      <button type="button" disabled={!layerOrder} aria-label="重なり順を自動に戻す"
+        onClick={() => onChange(undefined)}>自動に戻す</button>
+    </div>
+    <div className="layer-choices">
+      {characters.map((c, slot) => {
+        const caption = c.name.trim() || `${c.height}cm`;
+        return <label key={slot}>
+          <span className={`slot-dot slot-${slot}`}>{slotLabel(slot)}</span>
+          <span className="slider-caption" title={caption}>{caption}</span>
+          <select aria-label={`${slotLabel(slot)} ${caption}の重なり順`} value={order.indexOf(slot) + 1}
+            onChange={e => onChange(moveLayer(order, slot, Number(e.target.value) - 1))}>
+            {characters.map((_, i) => <option key={i} value={i + 1}>{i + 1}番目</option>)}
+          </select>
+        </label>;
+      })}
+    </div>
+    <div className="layer-preview" aria-live="polite" aria-atomic="true">
+      <span>手前</span>
+      {order.map(slot => <span key={slot} className={`slot-dot slot-${slot}`}
+        title={characterName(characters[slot], slot)}>{slotLabel(slot)}</span>)}
+      <span>奥</span>
+    </div>
+  </div>;
+}
+
 function GroupSummary({ state }: { state: MakerState }) {
   const reference = state.characters[0].height;
   return <table className="group-summary" aria-label="キャラクター別の比較">
@@ -162,7 +196,7 @@ function lifeNotes(c: Character) {
 export default function CharacterMaker() {
   const [state, setState] = useState<MakerState>(initialState);
   const [activeSlot, setActiveSlot] = useState(0);
-  const [removed, setRemoved] = useState<{ character: Character; slot: number; wasFront: boolean } | null>(null);
+  const [removed, setRemoved] = useState<{ character: Character; slot: number; layerIndex: number } | null>(null);
   const [library, setLibrary] = useState<SavedCharacter[]>([]);
   const [undo, setUndo] = useState<{ item: SavedCharacter; index: number } | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -232,6 +266,9 @@ export default function CharacterMaker() {
     }
     if (window.location.hash.startsWith("#c=")) history.replaceState(null, "", window.location.pathname + window.location.search);
   }
+  function changeLayerOrder(layerOrder: number[] | undefined) {
+    change({ ...state, layerOrder, frontSlot: layerOrder?.[0] ?? state.frontSlot });
+  }
   function changeCharacter(character: Character, slot = activeSlot) {
     const next = [...characters];
     next[slot] = character;
@@ -240,15 +277,18 @@ export default function CharacterMaker() {
   function addCharacter() {
     if (characters.length >= MAX_CHARACTERS) return;
     setActiveSlot(characters.length);
-    change({ ...state, characters: [...characters, newCharacter()] });
+    const layerOrder = state.layerOrder && insertLayer(state.layerOrder, characters.length);
+    change({ ...state, characters: [...characters, newCharacter()], layerOrder });
   }
   function removeCharacter() {
     if (!group) return;
     const next = characters.filter((_, i) => i !== activeSlot);
-    setRemoved({ character: current, slot: activeSlot, wasFront: state.frontSlot === activeSlot });
+    const order = state.layerOrder ?? automaticLayerOrder(characters, state.frontSlot);
+    setRemoved({ character: current, slot: activeSlot, layerIndex: order.indexOf(activeSlot) });
     setActiveSlot(Math.min(activeSlot, next.length - 1));
+    const layerOrder = state.layerOrder && removeLayer(state.layerOrder, activeSlot);
     const frontSlot = state.frontSlot > activeSlot ? state.frontSlot - 1 : Math.min(state.frontSlot, next.length - 1);
-    change({ ...state, characters: next, frontSlot });
+    change({ ...state, characters: next, layerOrder, frontSlot: layerOrder?.[0] ?? frontSlot });
   }
   function restoreCharacter() {
     if (!removed || characters.length >= MAX_CHARACTERS) return;
@@ -256,8 +296,9 @@ export default function CharacterMaker() {
     next.splice(removed.slot, 0, removed.character);
     setActiveSlot(removed.slot);
     setRemoved(null);
-    const frontSlot = removed.wasFront ? removed.slot : state.frontSlot + Number(state.frontSlot >= removed.slot);
-    change({ ...state, characters: next, frontSlot });
+    const layerOrder = state.layerOrder && insertLayer(state.layerOrder, removed.slot, removed.layerIndex);
+    const frontSlot = removed.layerIndex === 0 ? removed.slot : state.frontSlot + Number(state.frontSlot >= removed.slot);
+    change({ ...state, characters: next, layerOrder, frontSlot: layerOrder?.[0] ?? frontSlot });
   }
   function persistLibrary(next: SavedCharacter[], success: string) {
     try {
@@ -332,7 +373,11 @@ export default function CharacterMaker() {
         </div>}
       </div>
       {overlay && <label className="front-select">最前面
-        <select value={state.frontSlot} aria-label="最前面に表示するキャラ" onChange={e => change({ ...state, frontSlot: Number(e.target.value) })}>
+        <select value={state.frontSlot} aria-label="最前面に表示するキャラ" onChange={e => {
+          const frontSlot = Number(e.target.value);
+          if (state.layerOrder) changeLayerOrder(moveLayer(state.layerOrder, frontSlot, 0));
+          else change({ ...state, frontSlot });
+        }}>
           {characters.map((c, i) => <option key={i} value={i}>{slotLabel(i)}　{c.height}cm{c.name.trim() && `　${c.name.trim()}`}</option>)}
         </select>
       </label>}
@@ -397,10 +442,11 @@ export default function CharacterMaker() {
             data-compact={state.individualSpacing && state.individualTransparency}>
             <OverlayAdjustment kind="spacing" state={state} change={change} changeCharacter={changeCharacter} />
             <OverlayAdjustment kind="transparency" state={state} change={change} changeCharacter={changeCharacter} />
+            <LayerOrder state={state} onChange={changeLayerOrder} />
           </div>}
           {group || overlay
             ? <GroupScene characters={characters} showGuides={state.showGuides} frontSlot={overlay ? state.frontSlot : undefined}
-                overlaySpacing={state.overlaySpacing} overlayTransparency={state.overlayTransparency}
+                layerOrder={state.layerOrder} overlaySpacing={state.overlaySpacing} overlayTransparency={state.overlayTransparency}
                 individualSpacing={state.individualSpacing} individualTransparency={state.individualTransparency} />
             : <ScaleScene character={a} partner={people ? b : undefined} comparison={comparison} showGuides={state.showGuides} />}
           {group && <GroupSummary state={state} />}

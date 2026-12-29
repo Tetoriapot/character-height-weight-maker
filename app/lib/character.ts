@@ -26,6 +26,7 @@ export type MakerState = {
   // Keep the v2 "pair" key for the people view, including larger groups.
   version: 2; characters: Character[]; mode: "pair" | "object";
   overlay: boolean; frontSlot: number; overlaySpacing: number; overlayTransparency: number;
+  layerOrder?: number[];
   individualTransparency: boolean; individualSpacing: boolean;
   comparisonId: string; showGuides: boolean; showWeight: boolean; showBmi: boolean;
 };
@@ -69,10 +70,18 @@ export function normalizeCharacter(value: unknown, fallback = newCharacter()): C
     lockedWeight: typeof v.lockedWeight === "number" && Number.isFinite(v.lockedWeight) ? numeric(v.lockedWeight, 61, 1, 500, 10) : null,
   };
 }
+function validLayerOrder(value: unknown, count: number): value is number[] {
+  return Array.isArray(value) && value.length === count && new Set(value).size === count
+    && value.every(slot => Number.isInteger(slot) && slot >= 0 && slot < count);
+}
+
 export function normalizeState(value: unknown): MakerState {
   const v = record(value);
   const d = initialState();
   const chars = Array.isArray(v.characters) ? v.characters : [v]; // Migrate the original single-character draft.
+  const count = Math.min(chars.length, MAX_CHARACTERS);
+  const layerOrder = count >= 2 && validLayerOrder(v.layerOrder, count) ? v.layerOrder : undefined;
+  const frontSlot = typeof v.frontSlot === "number" && Number.isInteger(v.frontSlot) && v.frontSlot >= 0 && v.frontSlot < count ? v.frontSlot : 0;
   return {
     version: 2,
     characters: [
@@ -86,13 +95,37 @@ export function normalizeState(value: unknown): MakerState {
     overlayTransparency: numeric(v.overlayTransparency, d.overlayTransparency, 0, 100),
     individualTransparency: v.individualTransparency === true,
     individualSpacing: v.individualSpacing === true,
-    frontSlot: typeof v.frontSlot === "number" && Number.isInteger(v.frontSlot) && v.frontSlot >= 0 && v.frontSlot < Math.min(chars.length, MAX_CHARACTERS) ? v.frontSlot : 0,
+    frontSlot: layerOrder?.[0] ?? frontSlot,
+    ...(layerOrder && { layerOrder }),
     comparisonId: choice(v.comparisonId, comparisons, d.comparisonId),
     showGuides: v.showGuides === true,
     showWeight: v.showWeight !== false,
     showBmi: v.showBmi !== false,
   };
 }
+// List slots from front to back, including the original tie-break for equal heights.
+export function automaticLayerOrder(characters: Character[], frontSlot: number) {
+  const rest = characters.map((_, i) => i).filter(i => i !== frontSlot);
+  return [frontSlot, ...rest.sort((a, b) => characters[a].height - characters[b].height || b - a)];
+}
+
+export function moveLayer(order: number[], slot: number, position: number) {
+  const next = order.filter(i => i !== slot);
+  next.splice(position, 0, slot);
+  return next;
+}
+
+// Adding or removing a comparison slot renumbers the subsequent A–L labels.
+export function insertLayer(order: number[], slot: number, position = order.length) {
+  const next = order.map(i => i >= slot ? i + 1 : i);
+  next.splice(position, 0, slot);
+  return next;
+}
+
+export function removeLayer(order: number[], slot: number) {
+  return order.filter(i => i !== slot).map(i => i > slot ? i - 1 : i);
+}
+
 // Keep the scale and space for labels fixed while a slider moves. Automatic
 // positions retain full precision so changing modes alone never shifts a figure.
 export function overlayLayout(characters: Character[], spacing: number, individual: boolean) {
@@ -202,6 +235,7 @@ export function sharePayload(state: MakerState) {
     v: 2, mode: state.mode, comparisonId: state.comparisonId, showGuides: state.showGuides,
     ...(overlay ? {
       overlay: true, frontSlot: state.frontSlot,
+      ...(state.layerOrder && { layerOrder: state.layerOrder }),
       overlaySpacing: state.overlaySpacing, overlayTransparency: state.overlayTransparency,
       ...(individual ? { individualTransparency: true } : {}),
       ...(individualSpacing ? { individualSpacing: true } : {}),
