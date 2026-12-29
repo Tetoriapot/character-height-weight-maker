@@ -1,4 +1,4 @@
-import { proportions } from "../lib/character";
+import { standardProportions as standard } from "../lib/character";
 import silhouettes from "../data/silhouettes.json";
 
 type SilhouetteProps = {
@@ -8,19 +8,22 @@ type SilhouetteProps = {
   widthScale?: number;
   bodyType?: string;
   gender?: string;
-  age?: string;
-  headScale?: number;
+  schoolReference?: boolean;
   className?: string;
   muted?: boolean;
 };
 
 const outfits = { female: "ribbon-dress", male: "long-coat", neutral: "loose-sleeves" };
 
-const standard = proportions("adult");
+// The fixed schoolchild in the object list retains its original outline.
+const schoolProportions = {
+  radius: 19.5, eyes: 220 - 19.5 * 1.18, shoulder: 220 - 19.5 * 2 - 12,
+  waist: 125, hip: 104, knee: 49, shoulderScale: 0.9,
+};
 
 // All contours use the same 220-unit, floor-based scale as the guides.
 // At the standard proportions and width the original artwork is unchanged.
-function fitOutline(contours: number[][][], p: ReturnType<typeof proportions>, width: number, bodyType?: string) {
+function fitOutline(contours: number[][][], p: typeof standard, width: number, bodyType?: string) {
   const head = p.radius / standard.radius;
   const muscular = bodyType === "muscular";
   const shoulder = (0.32 + 0.68 * width) * p.shoulderScale * (muscular ? 1.07 : 1);
@@ -54,8 +57,8 @@ function fitOutline(contours: number[][][], p: ReturnType<typeof proportions>, w
   return contours.map((ring) => `M${ring.map(project).join(" ")}Z`).join("");
 }
 
-export default function MannequinSilhouette({ x, baseY, pixelHeight, widthScale = 1, bodyType, gender = "neutral", age = "adult", headScale = 1, className, muted }: SilhouetteProps) {
-  const p = proportions(age, headScale);
+export default function MannequinSilhouette({ x, baseY, pixelHeight, widthScale = 1, bodyType, gender = "neutral", schoolReference = false, className, muted }: SilhouetteProps) {
+  const p = schoolReference ? schoolProportions : standard;
   const figure = gender === "female" || gender === "male" ? gender : "neutral";
   const transform = `translate(${x} ${baseY}) scale(${pixelHeight / 220})`;
   return <g className={className} data-muted={muted ? "true" : undefined} data-silhouette-style="character" data-outfit={outfits[figure]} transform={transform} aria-hidden="true">

@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { ages, genders, clamp, profiles, profileFor, weightFor, lockWeight, proportions, type Character } from "../lib/character";
+import { slotLabel, genders, clamp, profiles, profileFor, weightFor, lockWeight, type Character } from "../lib/character";
 
 function NumberField({ value, min, max, step = 1, label, disabled, onChange }: {
   value: number; min: number; max: number; step?: number; label: string; disabled?: boolean; onChange: (value: number) => void;
@@ -28,7 +28,7 @@ export default function CharacterEditor({ character, slot, onChange, onGenerate,
   return <div className="character-editor">
     <div className="name-field">
       <label htmlFor="character-name">キャラクター名 <small>任意・40文字まで</small></label>
-      <input id="character-name" maxLength={40} value={c.name} placeholder={`キャラクター${slot ? "B" : "A"}`} onChange={(e) => update({ name: e.target.value })} />
+      <input id="character-name" maxLength={40} value={c.name} placeholder={`キャラクター${slotLabel(slot)}`} onChange={(e) => update({ name: e.target.value })} />
     </div>
     <div className="field-group height-field">
       <div className="field-label-row"><label htmlFor="height-range">身長</label><div className="number-input-wrap">
@@ -40,15 +40,6 @@ export default function CharacterEditor({ character, slot, onChange, onGenerate,
     <fieldset className="field-group"><legend>性別 <small>シルエットに反映</small></legend><div className="segmented three-cols">
       {genders.map((g) => <button type="button" key={g.id} aria-pressed={c.gender === g.id} className={c.gender === g.id ? "selected" : ""} onClick={() => update({ gender: g.id })}>{g.label}</button>)}
     </div></fieldset>
-    <fieldset className="field-group"><legend>年齢</legend><div className="age-grid">
-      {ages.map((a) => <button type="button" key={a.id} aria-pressed={c.age === a.id} className={c.age === a.id ? "selected" : ""} onClick={() => update({ age: a.id })}>{a.label}</button>)}
-    </div></fieldset>
-    <div className="field-group head-size-field">
-      <div className="field-label-row"><label htmlFor="head-size">顔・頭の大きさ</label><output htmlFor="head-size">{Math.round(c.headScale * 100)}%</output></div>
-      <input id="head-size" className="height-range" type="range" min="80" max="120" step="1" value={Math.round(c.headScale * 100)} onChange={(e) => update({ headScale: Number(e.target.value) / 100 })} style={{ "--range-progress": `${(c.headScale - 0.8) / 0.4 * 100}%` } as CSSProperties} />
-      <div className="range-labels"><span>小さめ</span><span>大きめ</span></div>
-      <div className="head-size-note"><span>約{(220 / (proportions(c.age, c.headScale).radius * 2)).toFixed(1)}頭身 · 身長は変わりません</span><button type="button" className="text-button" onClick={() => update({ headScale: 1 })}>標準に戻す</button></div>
-    </div>
     <fieldset className="field-group body-field"><legend>体型</legend><div className="body-grid">
       {profiles.map((p) => <button type="button" key={p.id} className={c.bodyType === p.id ? "selected" : ""} aria-pressed={c.bodyType === p.id} onClick={() => update({ bodyType: p.id })}><span>{p.label}</span><small>BMI {p.min}–{p.max}</small></button>)}
     </div><p className="body-description"><span />{profile.description}</p></fieldset>
@@ -62,7 +53,6 @@ export default function CharacterEditor({ character, slot, onChange, onGenerate,
         <label className="check-control"><input type="checkbox" checked={locked} onChange={(e) => onChange(lockWeight(c, e.target.checked))} />この体重を固定</label>
       </div>
       <p className="field-hint">{locked ? "身長・体型を変えても、再生成しても体重は変わりません。" : c.weightMode === "manual" ? "1〜500kgを入力できます。シルエットは選択した体型に従います。" : "身長と体型から算出。生成ボタンで体重の候補を変えられます。"}</p>
-      {["toddler", "elementary", "junior-high", "high-school"].includes(c.age) && <p className="field-hint">年齢は描画に反映します。体重は全年齢共通の創作向け計算です。必要に応じて手動で調整してください。</p>}
     </fieldset>
     <button className="generate-button" type="button" disabled={!ready} onClick={onGenerate}>✧ この設定で生成する <span className="button-arrow">→</span></button>
     <button className="secondary-button library-save" type="button" disabled={!ready} onClick={onSave}>＋ このキャラを保存</button>

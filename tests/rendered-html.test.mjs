@@ -28,12 +28,15 @@ test("server-renders the character maker", async () => {
 
   const html = await response.text();
   assert.match(html, /身長・体重メーカー/);
+  assert.match(html, /<main class="site-shell" id="top">/);
+  assert.match(html, /<section class="hero"\s+hidden\b/);
   assert.match(html, /キャラクター設定/);
   assert.match(html, /ふたりの身長比較/);
   assert.equal((html.match(/data-silhouette-style="character"/g) ?? []).length, 2);
   assert.equal((html.match(/data-outfit="loose-sleeves"/g) ?? []).length, 2);
   assert.match(html, /身体位置ガイド/);
-  assert.match(html, /顔・頭の大きさ/);
+  assert.doesNotMatch(html, /顔・頭の大きさ|年齢|head-size|age-grid/);
+  assert.match(html, /キャラを追加/);
   assert.match(html, /サイトメニュー/);
   assert.match(html, /更新情報/);
   assert.match(html, /Help/);
@@ -42,6 +45,7 @@ test("server-renders the character maker", async () => {
   assert.match(html, /保存したキャラ/);
   assert.match(html, /比較URLをコピー/);
   assert.match(html, /結果をPNGで保存/);
+  assert.match(html, /<section class="how-it-works"[^>]*\shidden\b/);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/);
 });
 
@@ -111,32 +115,53 @@ test("character silhouettes keep hair and shoes on the height marks for every pr
   const outfits = { female: "ribbon-dress", male: "long-coat", neutral: "loose-sleeves" };
 
   for (const { id: gender } of character.genders) {
-    for (const { id: age } of character.ages) {
-      const shapes = new Set();
-      for (const { id: bodyType, width: widthScale } of character.profiles) {
-        for (const headScale of [0.8, 1, 1.2]) {
-          const html = renderToStaticMarkup(Silhouette({ x: 100, baseY: 300, pixelHeight: 220, gender, age, bodyType, widthScale, headScale }));
-          assert.match(html, /data-silhouette-style="character"/);
-          assert.doesNotMatch(html, /NaN|Infinity|undefined/);
-          assert.match(html, /translate\(100 300\) scale\(1\)/);
-          const p = character.proportions(age, headScale);
-          const outfit = outfits[gender];
-          assert.ok(html.includes('data-outfit="' + outfit + '"'));
-          assert.match(html, /fill-rule="evenodd"/);
-          const d = html.match(/ d="([^"]+)"/)[1];
-          const coords = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)];
-          const ys = coords.map(([, , y]) => Number(y));
-          assert.equal(Math.min(...ys), -220);
-          assert.equal(Math.max(...ys), 0);
-          assert.equal((d.match(/M/g) ?? []).length, silhouettes[gender].length);
-          const crownX = silhouettes[gender][0][0][0];
-          assert.ok(Math.abs(Number(coords[0][1]) - crownX * p.radius / character.proportions("adult").radius) < 0.006);
-          shapes.add(d);
-          assert.equal(p.headCenter + p.radius, 220);
-          assert.ok(p.shoulder > p.waist);
-        }
+    const shapes = new Set();
+    for (const { id: bodyType, width: widthScale } of character.profiles) {
+      const html = renderToStaticMarkup(Silhouette({ x: 100, baseY: 300, pixelHeight: 220, gender, bodyType, widthScale }));
+      assert.match(html, /data-silhouette-style="character"/);
+      assert.doesNotMatch(html, /NaN|Infinity|undefined/);
+      assert.match(html, /translate\(100 300\) scale\(1\)/);
+      assert.ok(html.includes('data-outfit="' + outfits[gender] + '"'));
+      assert.match(html, /fill-rule="evenodd"/);
+      const d = html.match(/ d="([^"]+)"/)[1];
+      const coords = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)];
+      const ys = coords.map(([, , y]) => Number(y));
+      assert.equal(Math.min(...ys), -220);
+      assert.equal(Math.max(...ys), 0);
+      assert.equal((d.match(/M/g) ?? []).length, silhouettes[gender].length);
+      assert.equal(Number(coords[0][1]), silhouettes[gender][0][0][0]);
+      shapes.add(d);
+    }
+    assert.equal(shapes.size, character.profiles.length);
+  }
+});
+
+test("3–6 figures use one floor and scale with optional guides and correct height range", async () => {
+  const { GroupScene } = await loadComponent("ScaleScene", {
+    "./MannequinSilhouette": await loadSilhouette(),
+    "./objectOutlines": { objectOutlines },
+  });
+  for (let n = 3; n <= character.MAX_CHARACTERS; n++) {
+    for (const sameHeight of [false, true]) {
+      const characters = Array.from({ length: n }, (_, i) => ({
+        ...character.newCharacter(), gender: "female", bodyType: "large",
+        height: sameHeight || i % 2 === 0 ? 230 : 100,
+      }));
+      const renderScene = showGuides => renderToStaticMarkup(createElement(GroupScene, { characters, showGuides }));
+      const html = renderScene(true);
+      assert.doesNotMatch(html, /NaN|Infinity|undefined/);
+      assert.ok(html.includes(sameHeight ? "<strong>0cm" : "<strong>130cm"));
+      assert.equal((html.match(/class="body-guides/g) ?? []).length, n);
+      assert.doesNotMatch(renderScene(false), /class="body-guides/);
+      const figures = [...html.matchAll(/transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)"/g)];
+      assert.equal(figures.length, n);
+      const scale = Number(figures[0][3]) / characters[0].height;
+      const floor = Number(html.match(/class="ground-line"[^>]+y1="([\d.]+)"/)[1]);
+      for (const [i, [, x, y, s]] of figures.entries()) {
+        assert.equal(Number(y), floor);
+        assert.ok(Math.abs(Number(s) - characters[i].height * scale) < 1e-8);
+        if (i) assert.ok(Number(x) - Number(figures[i-1][1]) > 2 * 61 * Math.max(Number(s), Number(figures[i-1][3])));
       }
-      assert.equal(shapes.size, character.profiles.length * 3);
     }
   }
 });

@@ -306,7 +306,7 @@ input:focus-visible {
 
 .maker-layout {
   width: min(1240px, calc(100% - 48px));
-  margin: 0 auto 100px;
+  margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(350px, 0.76fr) minmax(0, 1.34fr);
   gap: 24px;
@@ -464,7 +464,6 @@ input:focus-visible {
 }
 
 .segmented,
-.age-grid,
 .body-grid {
   margin-top: 13px;
   display: grid;
@@ -476,7 +475,6 @@ input:focus-visible {
 }
 
 .segmented button,
-.age-grid button,
 .body-grid button {
   border: 1px solid var(--line);
   background: var(--surface-soft);
@@ -485,7 +483,6 @@ input:focus-visible {
 }
 
 .segmented button:hover,
-.age-grid button:hover,
 .body-grid button:hover {
   border-color: var(--accent);
   transform: translateY(-1px);
@@ -515,7 +512,6 @@ input:focus-visible {
 }
 
 .segmented button.selected,
-.age-grid button.selected,
 .body-grid button.selected {
   border-color: var(--accent-strong);
   background: var(--surface-blue);
@@ -525,18 +521,6 @@ input:focus-visible {
 .segmented button.selected .gender-symbol {
   background: var(--accent);
   color: #fff;
-}
-
-.age-grid {
-  grid-template-columns: repeat(4, 1fr);
-}
-
-.age-grid button {
-  min-height: 39px;
-  padding: 5px;
-  border-radius: 9px;
-  font-size: 10px;
-  font-weight: 800;
 }
 
 .body-grid {
@@ -749,13 +733,6 @@ input:focus-visible {
   color: var(--muted);
   font-size: 9px;
   font-weight: 700;
-}
-
-.character-meta i {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--line-strong);
 }
 
 .comparison-controls {
@@ -1163,6 +1140,7 @@ input:focus-visible {
 }
 
 .how-it-works {
+  margin-top: 100px;
   padding: 88px max(24px, calc((100% - 1100px) / 2));
   background: var(--card-bg);
   border-top: 1px solid var(--line);
@@ -1378,10 +1356,6 @@ input:focus-visible {
   .comparison-controls h3,
   .insights-heading h3 {
     font-size: 17px;
-  }
-
-  .age-grid {
-    grid-template-columns: repeat(2, 1fr);
   }
 
   .body-grid button {

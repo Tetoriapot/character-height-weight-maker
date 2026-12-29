@@ -3,24 +3,61 @@ import test from "node:test";
 import {
   initialState, newCharacter, normalizeCharacter, normalizeState, normalizeLibrary,
   weightFor, bmiFor, lockWeight, regenerate, landmarks, pairNotes,
-  sharePayload, encodeShare, decodeShare, MAX_SAVED, proportions,
+  sharePayload, encodeShare, decodeShare, MAX_SAVED, MAX_CHARACTERS, characterName,
 } from "../app/lib/character.ts";
 
-test("head sizes migrate safely, round-trip and move guides without changing weight or height", () => {
-  assert.equal(normalizeCharacter({}).headScale, 1);
-  assert.equal(normalizeCharacter({ headScale: 2 }).headScale, 1.2);
-  assert.equal(normalizeCharacter({ headScale: -1 }).headScale, 0.8);
-  assert.equal(normalizeCharacter({ headScale: NaN }).headScale, 1);
+test("legacy characters and shares use standard proportions and keep name, body and weight", () => {
+  const c = { ...newCharacter(), name: "以前の設定", gender: "female", bodyType: "large", lockedWeight: 67.5 };
+  const legacy = { ...c, age: "toddler", headScale: 1.2 };
+  assert.deepEqual(normalizeCharacter(legacy), c);
+  assert.deepEqual(normalizeState({ characters: [legacy, legacy] }).characters, [c, c]);
+  const saved = normalizeLibrary([{ id: "prev", character: legacy, custom: "保持" }])[0];
+  assert.equal(saved.custom, "保持");
+  assert.deepEqual(saved.character, legacy);
+  assert.deepEqual(normalizeCharacter(saved.character), c);
+  const payload = sharePayload(initialState());
+  payload.characters[0] = { ...legacy, weight: c.lockedWeight };
+  const restored = decodeShare("#c=" + Buffer.from(JSON.stringify(payload)).toString("base64url"));
+  assert.equal(restored.characters[0].name, c.name);
+  assert.equal(restored.characters[0].bodyType, c.bodyType);
+  assert.equal(weightFor(restored.characters[0]), c.lockedWeight);
+  assert.deepEqual(landmarks(restored.characters[0]), landmarks(c));
+  assert.doesNotMatch(JSON.stringify(sharePayload(restored)), /"age"|"headScale"/);
+});
+
+test("groups retain slot order, settings, guide visibility and exact weights", () => {
+  for (let count = 3; count <= MAX_CHARACTERS; count++) {
+    const characters = Array.from({ length: count }, (_, i) => ({
+      ...newCharacter(), height: 100 + i * 26, name: "葵".repeat(39) + i, lockedWeight: 61.5 + i,
+    }));
+    const state = { ...initialState(), characters, showGuides: true };
+    assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))), state);
+    const hash = "#c=" + encodeShare(state);
+    assert.ok(hash.length < 6000);
+    assert.deepEqual(sharePayload(decodeShare(hash)), sharePayload(state));
+    assert.equal(characterName(newCharacter(), count - 1), "キャラクター" + "ABCDEF"[count - 1]);
+    state.showWeight = false;
+    state.showBmi = false;
+    const hidden = sharePayload(state);
+    assert.doesNotMatch(JSON.stringify(hidden), /"weight"|"seed"|manualWeight|lockedWeight/);
+    assert.deepEqual(sharePayload(decodeShare("#c=" + encodeShare(state))), hidden);
+    state.mode = "object";
+    assert.deepEqual(sharePayload(state).characters, hidden.characters.slice(0, 1));
+    assert.deepEqual(normalizeState(state).characters, characters);
+  }
+});
+
+test("group limits apply to drafts and invalid share counts are rejected", () => {
   const state = initialState();
-  const before = state.characters[0];
-  state.characters[0] = { ...before, headScale: 1.2 };
-  const after = state.characters[0];
-  assert.equal(weightFor(before), weightFor(after));
-  assert.equal(before.height, after.height);
-  assert.ok(landmarks(after)[0].height < landmarks(before)[0].height);
-  assert.equal(decodeShare(`#c=${encodeShare(state)}`).characters[0].headScale, 1.2);
-  assert.equal(normalizeLibrary([{ id: "head", character: after }])[0].character.headScale, 1.2);
-  assert.equal(proportions("18-24", 1.2).headCenter + proportions("18-24", 1.2).radius, 220);
+  const payload = sharePayload(state);
+  const encode = (value) => "#c=" + Buffer.from(JSON.stringify(value)).toString("base64url");
+  for (const n of [1, MAX_CHARACTERS + 1]) {
+    const characters = Array(n).fill(payload.characters[0]);
+    assert.throws(() => decodeShare(encode({ ...payload, characters })));
+    assert.equal(normalizeState({ characters }).characters.length, n === 1 ? 2 : MAX_CHARACTERS);
+  }
+  assert.throws(() => decodeShare(encode({ ...payload, mode: "object" })));
+  assert.throws(() => decodeShare(encode({ ...payload, characters: [...payload.characters, null] })));
 });
 
 test("normalizes untrusted input and preserves safe defaults", () => {
@@ -28,7 +65,7 @@ test("normalizes untrusted input and preserves safe defaults", () => {
   assert.equal(c.height, 230);
   assert.equal(c.manualWeight, 1);
   assert.equal(c.seed, 0.34);
-  assert.equal(c.age, "18-24");
+  assert.ok(!("age" in c));
   assert.equal(c.gender, "neutral");
   assert.equal(c.name, "テストキャラ");
   assert.equal(normalizeCharacter({ height: -1 }).height, 100);
@@ -57,12 +94,11 @@ test("manual and locked weights survive regeneration and height/body edits", () 
   assert.notEqual(weightFor(lockWeight(edited, false)), weightFor(auto));
 });
 
-test("landmark guides use the same drawing proportions for all ages", () => {
-  for (const age of ["toddler", "elementary", "junior-high", "high-school", "18-24", "senior"]) {
-    const points = landmarks({ ...newCharacter(), height: 100, age });
-    assert.equal(points.length, 4);
-    assert.ok(points.every((p) => p.height > 0 && p.height < 100));
-    assert.ok(points[0].height > points[1].height && points[1].height > points[2].height && points[2].height > points[3].height);
+test("landmark heights share one scale for all current profiles", () => {
+  for (const height of [100, 158, 172, 230]) {
+    const points = landmarks({ ...newCharacter(), height });
+    assert.deepEqual(points.map(p => p.height), [202.654, 178.6, 132, 57].map(y => Math.round(y / 220 * height * 10) / 10));
+    assert.ok(points.every((p) => p.height > 0 && p.height < height));
   }
 });
 

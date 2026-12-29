@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { characterName, landmarks, profileFor, type Character } from "../lib/character";
+import { characterName, landmarks, profileFor, slotLabel, type Character } from "../lib/character";
 import Silhouette from "./MannequinSilhouette";
 import { objectOutlines } from "./objectOutlines";
 
@@ -126,7 +126,7 @@ export function ComparisonIcon({ comparison }: { comparison: Comparison }) {
   if (["person", "child"].includes(comparison.kind)) {
     return (
       <svg className="comparison-icon" viewBox="0 0 48 48" aria-hidden="true">
-        <Silhouette x={24} baseY={45} pixelHeight={39} widthScale={comparison.kind === "child" ? 0.82 : 0.92} gender={comparison.id === "average-woman" ? "female" : comparison.id === "average-man" ? "male" : "neutral"} age={comparison.kind === "child" ? "elementary" : "adult"} muted />
+        <Silhouette x={24} baseY={45} pixelHeight={39} widthScale={comparison.kind === "child" ? 0.82 : 0.92} gender={comparison.id === "average-woman" ? "female" : comparison.id === "average-man" ? "male" : "neutral"} schoolReference={comparison.kind === "child"} muted />
       </svg>
     );
   }
@@ -136,6 +136,73 @@ export function ComparisonIcon({ comparison }: { comparison: Comparison }) {
       <ObjectShape kind={comparison.kind} x={24} baseY={45} pixelHeight={38} className="mini-object" />
     </svg>
   );
+}
+
+function HeightGrid({ baseY, pixelsPerCm, marks = [50, 100, 150, 200] }: {
+  baseY: number; pixelsPerCm: number; marks?: number[];
+}) {
+  return <>
+    {marks.map((mark) => {
+      const y = baseY - mark * pixelsPerCm;
+      return <g className="height-grid" key={mark}>
+        <line x1="62" y1={y} x2="746" y2={y} />
+        <text x="42" y={y + 4}>{mark}</text>
+      </g>;
+    })}
+    <line className="ground-line" x1="48" y1={baseY} x2="752" y2={baseY} />
+  </>;
+}
+
+function BodyGuides({ character, index, cx, reach, baseY, pixelsPerCm, labels = true }: {
+  character: Character; index: number; cx: number; reach: number; baseY: number; pixelsPerCm: number; labels?: boolean;
+}) {
+  return <g className={`body-guides guides-${index}`}>
+    {landmarks(character).map((point) => {
+      const y = baseY - character.height * point.ratio * pixelsPerCm;
+      return <g key={point.id}>
+        <line x1={cx - reach} x2={cx + reach} y1={y} y2={y} />
+        <circle cx={cx} cy={y} r="2.6" />
+        {labels && <text x={cx + reach + 5} y={y + 4}>{point.label}</text>}
+      </g>;
+    })}
+  </g>;
+}
+
+export function GroupScene({ characters, showGuides }: { characters: Character[]; showGuides: boolean }) {
+  const heights = characters.map((c) => c.height);
+  const tallest = Math.max(...heights);
+  const range = tallest - Math.min(...heights);
+  const column = 700 / characters.length;
+  // Even the widest coat or skirt fits within 56% of the figure's height.
+  // Reserve a gap between neighbours and apply the same scale to everyone.
+  const pixelsPerCm = Math.min(1.55, (column - 16) / (0.56 * tallest));
+  const baseY = 60 + tallest * pixelsPerCm;
+  const marks = [50, 100, 150, 200].filter((height) => height <= tallest);
+  const description = characters.map((c, i) => `${slotLabel(i)} ${characterName(c, i)} ${c.height}cm`).join("、");
+  return <div className="group-scene">
+    <div className="group-range">最大の身長差 <strong>{range}cm</strong></div>
+    <svg className="scale-scene" viewBox={`0 0 800 ${baseY + 58}`} role="img" aria-label={`身長比較　${description}`}>
+      <rect className="scene-background" width="800" height={baseY + 58} rx="22" />
+      <HeightGrid baseY={baseY} pixelsPerCm={pixelsPerCm} marks={marks} />
+      {characters.map((c, i) => {
+        const x = 60 + column * (i + 0.5);
+        const h = c.height * pixelsPerCm;
+        const top = baseY - h;
+        const name = Array.from(c.name.trim());
+        const limit = Math.floor((column - 44) / 18);
+        const label = name.length > limit ? name.slice(0, limit - 1).join("") + "…" : name.join("");
+        return <g className={`group-person slot-${i}`} key={i}>
+          <Silhouette x={x} baseY={baseY} pixelHeight={h} widthScale={profileFor(c).width} bodyType={c.bodyType} gender={c.gender} />
+          <g className="measurement">
+            <rect x={x - 46} y={top - 45} width="92" height="34" rx="17" />
+            <text x={x} y={top - 21}>{c.height}cm</text>
+          </g>
+          {showGuides && <BodyGuides character={c} index={i} cx={x} reach={column / 2 - 6} baseY={baseY} pixelsPerCm={pixelsPerCm} labels={false} />}
+          <text className="figure-label" x={x} y={baseY + 36}>{slotLabel(i)}{label && `  ${label}`}</text>
+        </g>;
+      })}
+    </svg>
+  </div>;
 }
 
 export function ScaleScene({
@@ -148,7 +215,7 @@ export function ScaleScene({
 }) {
   const baseY = 416;
   const pixelsPerCm = 1.55;
-  const { height, gender, age } = character;
+  const { height, gender } = character;
   const widthScale = profileFor(character).width;
   const characterHeight = height * pixelsPerCm;
   const referenceHeight = partner?.height ?? comparison.height;
@@ -183,23 +250,14 @@ export function ScaleScene({
         </defs>
         <rect className="scene-background" x="0" y="0" width="800" height="470" rx="22" />
         <circle className="scene-glow" cx="400" cy="198" r="178" fill={`url(#${gradientId})`} />
-        {[50, 100, 150, 200].map((mark) => {
-          const y = baseY - mark * pixelsPerCm;
-          return (
-            <g className="height-grid" key={mark}>
-              <line x1="62" y1={y} x2="746" y2={y} />
-              <text x="42" y={y + 4}>{mark}</text>
-            </g>
-          );
-        })}
-        <line className="ground-line" x1="48" y1={baseY} x2="752" y2={baseY} />
+        <HeightGrid baseY={baseY} pixelsPerCm={pixelsPerCm} />
 
         <g className="character-figure">
-          <Silhouette x={270} baseY={baseY} pixelHeight={characterHeight} widthScale={widthScale} bodyType={character.bodyType} gender={gender} age={age} headScale={character.headScale} />
+          <Silhouette x={270} baseY={baseY} pixelHeight={characterHeight} widthScale={widthScale} bodyType={character.bodyType} gender={gender} />
         </g>
         {partner ? (
           <g className="partner-figure">
-            <Silhouette x={566} baseY={baseY} pixelHeight={comparisonHeight} widthScale={profileFor(partner).width} bodyType={partner.bodyType} gender={partner.gender} age={partner.age} headScale={partner.headScale} />
+            <Silhouette x={566} baseY={baseY} pixelHeight={comparisonHeight} widthScale={profileFor(partner).width} bodyType={partner.bodyType} gender={partner.gender} />
           </g>
         ) : ["person", "child"].includes(comparison.kind) ? (
           <g className="comparison-figure">
@@ -209,7 +267,7 @@ export function ScaleScene({
               pixelHeight={comparisonHeight}
               widthScale={comparison.kind === "child" ? 0.82 : 0.94}
               gender={comparison.id === "average-woman" ? "female" : comparison.id === "average-man" ? "male" : "neutral"}
-              age={comparison.kind === "child" ? "elementary" : "adult"}
+              schoolReference={comparison.kind === "child"}
               muted
             />
           </g>
@@ -234,18 +292,8 @@ export function ScaleScene({
           <text x="705" y={baseY - comparisonHeight / 2 + 5}>{referenceHeight}cm</text>
         </g>
         {showGuides && [character, ...(partner ? [partner] : [])].map((c, index) => (
-          <g className={`body-guides guides-${index}`} key={index}>
-            {landmarks(c).map((point) => {
-              const cx = index === 0 ? 270 : 566;
-              const reach = 76 + extraRoom(c);
-              const y = baseY - c.height * point.ratio * pixelsPerCm;
-              return <g key={point.id}>
-                <line x1={cx - reach} x2={cx + reach} y1={y} y2={y} />
-                <circle cx={cx} cy={y} r="2.6" />
-                <text x={cx + reach + 5} y={y + 4}>{point.label}</text>
-              </g>;
-            })}
-          </g>
+          <BodyGuides key={index} character={c} index={index} cx={index === 0 ? 270 : 566}
+            reach={76 + extraRoom(c)} baseY={baseY} pixelsPerCm={pixelsPerCm} />
         ))}
         <text className="figure-label character-label" x="270" y="449">{firstName.length > 14 ? `${firstName.slice(0, 13)}…` : firstName}</text>
         <text className="figure-label" x={referenceX} y="449">{secondName.length > 14 ? `${secondName.slice(0, 13)}…` : secondName}</text>

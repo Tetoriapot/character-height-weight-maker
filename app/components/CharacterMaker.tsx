@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import CharacterEditor from "./CharacterEditor";
 import HeaderTools from "./HeaderTools";
-import { ComparisonIcon, ScaleScene } from "./ScaleScene";
+import { ComparisonIcon, GroupScene, ScaleScene } from "./ScaleScene";
 import {
-  ages, genders, comparisons, profileFor, weightFor, bmiFor, characterName, landmarks, pairNotes,
-  initialState, normalizeState, normalizeLibrary, regenerate, encodeShare, decodeShare,
-  STORAGE_KEY, LEGACY_KEY, LIBRARY_KEY, MAX_SAVED,
+  slotLabel, newCharacter, genders, comparisons, profileFor, weightFor, bmiFor, characterName, landmarks, pairNotes,
+  initialState, normalizeState, normalizeCharacter, normalizeLibrary, regenerate, encodeShare, decodeShare,
+  STORAGE_KEY, LEGACY_KEY, LIBRARY_KEY, MAX_SAVED, MAX_CHARACTERS,
   type Character, type MakerState, type SavedCharacter,
 } from "../lib/character";
 
@@ -17,16 +17,54 @@ function Brand({ compact = false }: { compact?: boolean }) {
 
 function CharacterSummary({ character: c, slot, state }: { character: Character; slot: number; state: MakerState }) {
   const profile = profileFor(c);
-  return <section className={`character-summary summary-${slot}`} aria-label={`${slot ? "B" : "A"}の結果`}>
-    <h3><span className={`slot-dot slot-${slot}`}>{slot ? "B" : "A"}</span>{characterName(c, slot)}</h3>
+  return <section className={`character-summary summary-${slot}`} aria-label={`${slotLabel(slot)}の結果`}>
+    <h3><span className={`slot-dot slot-${slot}`}>{slotLabel(slot)}</span>{characterName(c, slot)}</h3>
     <div className="stat-grid" style={{ gridTemplateColumns: `repeat(${2 + Number(state.showWeight) + Number(state.showBmi)}, minmax(0, 1fr))` }}>
       <div className="primary-stat"><span>HEIGHT</span><strong>{c.height}</strong><b>cm</b></div>
       {state.showWeight && <div className="primary-stat"><span>WEIGHT</span><strong>{weightFor(c)}</strong><b>kg</b></div>}
       {state.showBmi && <div className="secondary-stat"><span>BMI</span><strong>{bmiFor(c).toFixed(1)}</strong></div>}
       <div className="secondary-stat"><span>BODY</span><strong>{profile.label}</strong></div>
     </div>
-    <div className="character-meta"><span>{genders.find((g) => g.id === c.gender)?.label}</span><i /><span>{ages.find((a) => a.id === c.age)?.label}</span></div>
+    <div className="character-meta"><span>{genders.find((g) => g.id === c.gender)?.label}</span></div>
   </section>;
+}
+
+function GroupSummary({ state }: { state: MakerState }) {
+  const reference = state.characters[0].height;
+  return <table className="group-summary" aria-label="キャラクター別の比較">
+    <thead><tr>
+      <th scope="col">キャラ</th><th scope="col">身長</th><th scope="col">Aとの差</th>
+      {state.showWeight && <th scope="col">体重</th>}
+      {state.showBmi && <th scope="col">BMI</th>}
+    </tr></thead>
+    <tbody>{state.characters.map((c, i) => {
+      const delta = c.height - reference;
+      return <tr key={i}>
+        <th scope="row"><div className="group-name">
+          <span className={`slot-dot slot-${i}`}>{slotLabel(i)}</span>
+          <span>{characterName(c, i)}<small>{genders.find((g) => g.id === c.gender)?.label}・{profileFor(c).label}</small></span>
+        </div></th>
+        <td data-label="身長">{c.height}cm</td>
+        <td data-label="Aとの差">{i === 0 ? "基準" : `${delta > 0 ? "+" : ""}${delta}cm`}</td>
+        {state.showWeight && <td data-label="体重">{weightFor(c)}kg</td>}
+        {state.showBmi && <td data-label="BMI">{bmiFor(c).toFixed(1)}</td>}
+      </tr>;
+    })}</tbody>
+  </table>;
+}
+
+function GuideTable({ characters }: { characters: Character[] }) {
+  const columns = characters.map(landmarks);
+  return <div className="guide-table-wrap">
+    <table className="guide-table">
+      <caption>身体位置の目安（床からの高さ・cm）</caption>
+      <thead><tr><th scope="col">位置</th>{columns.map((_, i) => <th key={i} scope="col">{slotLabel(i)}</th>)}</tr></thead>
+      <tbody>{columns[0].map((point, i) => <tr key={point.id}>
+        <th scope="row">{point.label}</th>
+        {columns.map((points, j) => <td key={j}>{points[i].height.toFixed(1)}</td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>;
 }
 
 function lifeNotes(c: Character) {
@@ -46,6 +84,7 @@ function lifeNotes(c: Character) {
 export default function CharacterMaker() {
   const [state, setState] = useState<MakerState>(initialState);
   const [activeSlot, setActiveSlot] = useState(0);
+  const [removed, setRemoved] = useState<{ character: Character; slot: number } | null>(null);
   const [library, setLibrary] = useState<SavedCharacter[]>([]);
   const [undo, setUndo] = useState<{ item: SavedCharacter; index: number } | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -80,7 +119,7 @@ export default function CharacterMaker() {
       try {
         const shared = decodeShare(window.location.hash);
         if (shared) {
-          setState(shared); setActiveSlot(0); setRestoredShared(true);
+          setState(shared); setActiveSlot(0); setRemoved(null); setRestoredShared(true);
           setShareUrl(""); setStorageStatus("共有データを表示中");
           setMessage("共有された比較を読み込みました。保存キャラ一覧はそのままです。");
         }
@@ -98,11 +137,13 @@ export default function CharacterMaker() {
     try { localStorage.setItem("character-maker-theme", theme); } catch { /* Theme still works for this visit. */ }
   }, [theme, ready]);
 
-  const a = state.characters[0], b = state.characters[1];
-  const current = state.characters[activeSlot];
+  const { characters } = state;
+  const [a, b] = characters;
+  const current = characters[activeSlot];
   const comparison = comparisons.find((entry) => entry.id === state.comparisonId) ?? comparisons[0];
-  const pair = state.mode === "pair";
-  const notes = pair ? pairNotes(a, b) : lifeNotes(a);
+  const people = state.mode === "pair";
+  const group = people && characters.length > 2;
+  const notes = !people ? lifeNotes(a) : group ? [] : pairNotes(a, b);
 
   function change(next: MakerState) {
     setState(next); setShareUrl(""); setRestoredShared(false);
@@ -113,9 +154,29 @@ export default function CharacterMaker() {
     if (window.location.hash.startsWith("#c=")) history.replaceState(null, "", window.location.pathname + window.location.search);
   }
   function changeCharacter(character: Character, slot = activeSlot) {
-    const characters: [Character, Character] = [...state.characters];
-    characters[slot] = character;
-    change({ ...state, characters });
+    const next = [...characters];
+    next[slot] = character;
+    change({ ...state, characters: next });
+  }
+  function addCharacter() {
+    if (characters.length >= MAX_CHARACTERS) return;
+    setActiveSlot(characters.length);
+    change({ ...state, characters: [...characters, newCharacter()] });
+  }
+  function removeCharacter() {
+    if (!group) return;
+    const next = characters.filter((_, i) => i !== activeSlot);
+    setRemoved({ character: current, slot: activeSlot });
+    setActiveSlot(Math.min(activeSlot, next.length - 1));
+    change({ ...state, characters: next });
+  }
+  function restoreCharacter() {
+    if (!removed || characters.length >= MAX_CHARACTERS) return;
+    const next = [...characters];
+    next.splice(removed.slot, 0, removed.character);
+    setActiveSlot(removed.slot);
+    setRemoved(null);
+    change({ ...state, characters: next });
   }
   function persistLibrary(next: SavedCharacter[], success: string) {
     try {
@@ -129,17 +190,18 @@ export default function CharacterMaker() {
     persistLibrary([entry, ...library], `${snapshot.name}を保存しました。現在の体重も再現できます。`);
   }
   function loadCharacter(entry: SavedCharacter, slot: number) {
-    const characters: [Character, Character] = [...state.characters];
-    characters[slot] = { ...entry.character };
-    change({ ...state, characters, mode: slot === 1 ? "pair" : state.mode });
-    setActiveSlot(slot); setMessage(`${entry.character.name}を${slot ? "B" : "A"}に読み込みました。`);
+    const next = [...characters];
+    next[slot] = normalizeCharacter(entry.character);
+    change({ ...state, characters: next, mode: slot > 0 ? "pair" : state.mode });
+    setActiveSlot(slot); setMessage(`${entry.character.name}を${slotLabel(slot)}に読み込みました。`);
   }
   async function savePng() {
     if (!resultRef.current || saving) return;
     setSaving(true); setSaveError("");
     try {
       const { downloadCard } = await import("../lib/export-card");
-      await downloadCard(resultRef.current, transparent, pair ? `${characterName(a)}-${characterName(b, 1)}-身長比較` : `${characterName(a)}-${a.height}cm`);
+      const filename = group ? `${characters.length}人の身長比較` : people ? `${characterName(a)}-${characterName(b, 1)}-身長比較` : `${characterName(a)}-${a.height}cm`;
+      await downloadCard(resultRef.current, transparent, filename);
       setMessage("PNGを作成しました。ダウンロード先を確認してください。");
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "画像保存に失敗しました。もう一度お試しください。");
@@ -158,16 +220,16 @@ export default function CharacterMaker() {
     }
   }
 
-  return <main className="site-shell">
-    <header className="site-header"><a href="#top" aria-label="身長・体重メーカー トップへ"><Brand /></a><HeaderTools theme={theme} onThemeChange={setTheme} /></header>
-    <section className="hero" id="top"><p className="eyebrow"><span />CREATOR&apos;S TOOL #01</p><h1>キャラクターの<br className="mobile-break" /><em>身長・体格</em>を比較</h1>
-      <p className="hero-copy">2人の身長差と、目・肩・腰・膝の位置を確認。<br />身近な物との比較を、創作資料として保存できます。</p>
-      <div className="hero-points"><span>✓ 2人の身長差</span><span>✓ キャラ保存</span><span>✓ PNG・URL共有</span></div>
+  return <main className="site-shell" id="top">
+    <header className="site-header"><h1><a href="#top" aria-label="身長・体重メーカー トップへ"><Brand /></a></h1><HeaderTools theme={theme} onThemeChange={setTheme} /></header>
+    <section className="hero" hidden><p className="eyebrow"><span />CREATOR&apos;S TOOL #01</p><h1>キャラクターの<br className="mobile-break" /><em>身長・体格</em>を比較</h1>
+      <p className="hero-copy">最大{MAX_CHARACTERS}人の身長差と、目・肩・腰・膝の位置を確認。<br />身近な物との比較を、創作資料として保存できます。</p>
+      <div className="hero-points"><span>✓ 2〜{MAX_CHARACTERS}人で比較</span><span>✓ キャラ保存</span><span>✓ PNG・URL共有</span></div>
     </section>
     <div className="workspace-toolbar">
       <div className="mode-switch" aria-label="比較モード">
-        <button type="button" aria-pressed={pair} className={pair ? "selected" : ""} onClick={() => change({ ...state, mode: "pair" })}>2人で比べる</button>
-        <button type="button" aria-pressed={!pair} className={!pair ? "selected" : ""} onClick={() => { change({ ...state, mode: "object" }); setActiveSlot(0); }}>身近な物と比べる</button>
+        <button type="button" aria-pressed={people} className={people ? "selected" : ""} onClick={() => change({ ...state, mode: "pair" })}>{characters.length}人で比べる</button>
+        <button type="button" aria-pressed={!people} className={!people ? "selected" : ""} onClick={() => { change({ ...state, mode: "object" }); setActiveSlot(0); }}>身近な物と比べる</button>
       </div>
       <span className="save-note" role="status">{storageStatus}</span>
     </div>
@@ -175,18 +237,34 @@ export default function CharacterMaker() {
       <div className="editor-column">
         <aside className="settings-card" aria-labelledby="settings-heading">
           <div className="section-heading"><span className="step-number">01</span><div><p>CHARACTER SETUP</p><h2 id="settings-heading">キャラクター設定</h2></div></div>
-          {pair && <div className="character-tabs" aria-label="編集するキャラクター">
-            {[a, b].map((c, i) => <button type="button" key={i} className={activeSlot === i ? "selected" : ""} aria-pressed={activeSlot === i} onClick={() => setActiveSlot(i)}><span className={`slot-dot slot-${i}`}>{i ? "B" : "A"}</span><span>{characterName(c, i)}</span></button>)}
-          </div>}
+          {people && <>
+            <div className="character-tabs" role="group" aria-label="編集するキャラクター">
+              {characters.map((c, i) => <button type="button" key={i} className={activeSlot === i ? "selected" : ""} aria-pressed={activeSlot === i} onClick={() => setActiveSlot(i)}>
+                <span className={`slot-dot slot-${i}`}>{slotLabel(i)}</span>
+                <span>{characterName(c, i)}<small>{c.height}cm</small></span>
+              </button>)}
+            </div>
+            <div className="cast-actions">
+              <button type="button" className="add-character" disabled={!ready || characters.length >= MAX_CHARACTERS} onClick={addCharacter}>
+                ＋ キャラを追加（{characters.length}/{MAX_CHARACTERS}）
+              </button>
+              {group && <button type="button" className="remove-character" onClick={removeCharacter}>{slotLabel(activeSlot)}を外す</button>}
+            </div>
+            {removed && characters.length < MAX_CHARACTERS && <button type="button" className="text-button restore-character" onClick={restoreCharacter}>
+              「{characterName(removed.character, removed.slot)}」を比較に戻す
+            </button>}
+          </>}
           <CharacterEditor key={activeSlot} character={current} slot={activeSlot} onChange={changeCharacter} ready={ready}
             onSave={saveCharacter} onGenerate={() => { changeCharacter(regenerate(current)); setMessage(current.lockedWeight !== null || current.weightMode === "manual" ? "指定した体重で結果を更新しました。" : "体重の候補を更新しました。"); resultRef.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" }); }} />
         </aside>
         <section className="library-panel" aria-labelledby="library-title"><div className="library-heading"><h2 id="library-title">保存したキャラ</h2><span>{library.length} / {MAX_SAVED}</span></div>
-          <p className="field-hint">保存時の設定をA・Bに呼び出せます。編集後は別の保存として追加します。</p>
-          {library.length === 0 && <p className="library-empty">「このキャラを保存」で<br />いつもの登場人物をここに。</p>}
+          <p className="field-hint">読み込み先を選んでください。編集後に保存すると、元のキャラを残して新しく保存します。</p>
+          {library.length === 0 && <p className="library-empty">保存したキャラはここに表示されます。</p>}
           <ul className="saved-list">{library.map((entry, index) => <li key={entry.id}>
             <div><strong>{entry.character.name || "名前なし"}</strong><small>{entry.character.height}cm · {weightFor(entry.character)}kg · {profileFor(entry.character).label}</small></div>
-            <div className="library-buttons"><button type="button" aria-label={`${entry.character.name}をAに読み込む`} onClick={() => loadCharacter(entry, 0)}>Aへ</button><button type="button" aria-label={`${entry.character.name}をBに読み込む`} onClick={() => loadCharacter(entry, 1)}>Bへ</button><button className="delete-saved" type="button" aria-label={`${entry.character.name}の保存を削除`} onClick={() => { if (persistLibrary(library.filter((c) => c.id !== entry.id), "保存を削除しました。元に戻せます。")) setUndo({ item: entry, index }); }}>×</button></div>
+            <div className="library-buttons">
+              {characters.map((_, slot) => <button type="button" key={slot} aria-label={`${entry.character.name}を${slotLabel(slot)}に読み込む`} onClick={() => loadCharacter(entry, slot)}>{slotLabel(slot)}へ</button>)}
+              <button className="delete-saved" type="button" aria-label={`${entry.character.name}の保存を削除`} onClick={() => { if (persistLibrary(library.filter((c) => c.id !== entry.id), "保存を削除しました。元に戻せます。")) setUndo({ item: entry, index }); }}>×</button></div>
           </li>)}</ul>
           {undo && <button type="button" className="text-button" onClick={() => {
             if (library.length >= MAX_SAVED) { setMessage("保存件数が上限のため復元できません。1件空けてください。"); return; }
@@ -200,21 +278,29 @@ export default function CharacterMaker() {
           <label className="check-control"><input type="checkbox" checked={state.showGuides} onChange={(e) => change({ ...state, showGuides: e.target.checked })} />身体位置ガイド</label>
           <div className="visibility-controls"><span>カード・URLに表示：</span><label className="check-control"><input type="checkbox" checked={state.showWeight} onChange={(e) => change({ ...state, showWeight: e.target.checked })} />体重</label><label className="check-control"><input type="checkbox" checked={state.showBmi} onChange={(e) => change({ ...state, showBmi: e.target.checked })} />BMI</label></div>
         </div>
-        {!pair && <div className="object-choices"><div className="comparison-controls"><h3>何と比べる？</h3><label className="comparison-select-wrap"><span className="sr-only">比較対象を選択</span><select value={state.comparisonId} onChange={(e) => change({ ...state, comparisonId: e.target.value })}>
+        {!people && <div className="object-choices"><div className="comparison-controls"><h3>何と比べる？</h3><label className="comparison-select-wrap"><span className="sr-only">比較対象を選択</span><select value={state.comparisonId} onChange={(e) => change({ ...state, comparisonId: e.target.value })}>
           {Array.from(new Set(comparisons.map((c) => c.group))).map((group) => <optgroup key={group} label={group}>{comparisons.filter((c) => c.group === group).map((c) => <option key={c.id} value={c.id}>{c.label}（{c.height}cm）</option>)}</optgroup>)}
         </select></label></div><div className="quick-comparisons">{["average-man", "average-woman", "door", "vending-machine", "kei-car"].map((id) => {
           const item = comparisons.find((c) => c.id === id)!;
           return <button type="button" key={id} className={id === state.comparisonId ? "selected" : ""} aria-pressed={id === state.comparisonId} onClick={() => change({ ...state, comparisonId: id })}><ComparisonIcon comparison={item} /><span>{item.shortLabel}</span></button>;
         })}</div></div>}
         <div className="result-card" id="character-result" ref={resultRef}>
-          <div className="result-topline"><div className="section-heading compact"><span className="step-number">02</span><div><p>{pair ? "SIDE BY SIDE" : "LIFE SIZE"}</p><h2 id="result-heading">{pair ? "ふたりの身長比較" : "生成結果"}</h2></div></div><span className="result-badge">CHARACTER DATA</span></div>
-          <div className={pair ? "summary-grid paired" : "summary-grid"}><CharacterSummary character={a} slot={0} state={state} />{pair && <CharacterSummary character={b} slot={1} state={state} />}</div>
-          <ScaleScene character={a} partner={pair ? b : undefined} comparison={comparison} showGuides={state.showGuides} />
-          {state.showGuides && <div className="guide-table-wrap"><table className="guide-table"><caption>身体位置の目安（床からの高さ・cm）</caption><thead><tr><th scope="col">位置</th><th scope="col">A</th>{pair && <th scope="col">B</th>}</tr></thead><tbody>{landmarks(a).map((point, i) => <tr key={point.id}><th scope="row">{point.label}</th><td>{point.height.toFixed(1)}</td>{pair && <td>{landmarks(b)[i].height.toFixed(1)}</td>}</tr>)}</tbody></table></div>}
-          <div className="insights-section"><div className="insights-heading"><div><p>{pair ? "RELATIONSHIP NOTES" : "LIFE-SIZE NOTES"}</p><h3>{pair ? "ふたりを描くヒント" : "このキャラは…"}</h3></div><span>サイズ感のメモ</span></div>
-            <div className={`insight-grid${pair ? " pair-notes" : ""}`}>{notes.map((note, i) => <div className="insight-item" key={i}><span>{String(i + 1).padStart(2, "0")}</span><p>{note}</p></div>)}</div>
-          </div>
-          <p className="result-disclaimer">シルエットと身体位置は創作向けの目安です。個人差や姿勢は反映しません。{!pair && "比較対象の寸法は代表例です。"}</p>
+          <div className="result-topline"><div className="section-heading compact"><span className="step-number">02</span><div><p>{people ? "SIDE BY SIDE" : "LIFE SIZE"}</p><h2 id="result-heading">{group ? `${characters.length}人の身長比較` : people ? "ふたりの身長比較" : "生成結果"}</h2></div></div><span className="result-badge">CHARACTER DATA</span></div>
+          {group ? <>
+            <GroupScene characters={characters} showGuides={state.showGuides} />
+            <GroupSummary state={state} />
+          </> : <>
+            <div className={people ? "summary-grid paired" : "summary-grid"}>
+              <CharacterSummary character={a} slot={0} state={state} />
+              {people && <CharacterSummary character={b} slot={1} state={state} />}
+            </div>
+            <ScaleScene character={a} partner={people ? b : undefined} comparison={comparison} showGuides={state.showGuides} />
+          </>}
+          {state.showGuides && <GuideTable characters={people ? characters : [a]} />}
+          {!group && <div className="insights-section"><div className="insights-heading"><div><p>{people ? "RELATIONSHIP NOTES" : "LIFE-SIZE NOTES"}</p><h3>{people ? "ふたりを描くヒント" : "このキャラは…"}</h3></div><span>サイズ感のメモ</span></div>
+            <div className={`insight-grid${people ? " pair-notes" : ""}`}>{notes.map((note, i) => <div className="insight-item" key={i}><span>{String(i + 1).padStart(2, "0")}</span><p>{note}</p></div>)}</div>
+          </div>}
+          <p className="result-disclaimer">シルエットと身体位置は創作向けの目安です。個人差や姿勢は反映しません。{!people && "比較対象の寸法は代表例です。"}</p>
           <div className="card-footer"><Brand compact /><p>FOR CHARACTER CREATORS</p></div>
         </div>
         <div className="result-actions">
@@ -228,8 +314,8 @@ export default function CharacterMaker() {
       </section>
     </section>
     <div className="toast" role="status" aria-live="polite" aria-atomic="true">{message && <><span>{message}</span><button type="button" aria-label="通知を閉じる" onClick={() => setMessage("")}>×</button></>}</div>
-    <section className="how-it-works" aria-labelledby="how-heading"><p className="eyebrow"><span />QUICK GUIDE</p><h2 id="how-heading">設定・比較・保存の手順</h2><div className="guide-grid">
-      <div><span>1</span><strong>A・Bを設定する</strong><p>名前・身長・体型を設定。よく使うキャラは保存して、いつでも呼び出せます。</p></div>
+    <section className="how-it-works" hidden aria-labelledby="how-heading"><p className="eyebrow"><span />QUICK GUIDE</p><h2 id="how-heading">設定・比較・保存の手順</h2><div className="guide-grid">
+      <div><span>1</span><strong>キャラを設定する</strong><p>名前・身長・体型を設定。よく使うキャラは保存して、いつでも呼び出せます。</p></div>
       <div><span>2</span><strong>並べて確かめる</strong><p>身長差や目線、肩・腰・膝の位置を比較。身近な物との比較にも切り替えられます。</p></div>
       <div><span>3</span><strong>創作の資料にする</strong><p>必要な情報だけ表示してPNG保存。比較URLなら同じ設定を相手も開けます。</p></div>
     </div></section>
