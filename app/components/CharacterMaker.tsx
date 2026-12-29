@@ -117,7 +117,7 @@ export default function CharacterMaker() {
       // Hydrate browser-only data after SSR; the draft is not persisted until the user edits it.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (stored) setState(normalizeState(JSON.parse(stored)));
-      setStorageStatus("このブラウザに自動保存");
+      setStorageStatus("");
     } catch { setStorageStatus("保存データを読み込めませんでした"); }
     try {
       const saved = localStorage.getItem(LIBRARY_KEY);
@@ -161,7 +161,7 @@ export default function CharacterMaker() {
   function change(next: MakerState) {
     setState(next); setShareUrl(""); setRestoredShared(false);
     if (ready) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setStorageStatus("このブラウザに自動保存済み"); }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setStorageStatus(""); }
       catch { setStorageStatus("自動保存できません・この画面のみ保持"); }
     }
     if (window.location.hash.startsWith("#c=")) history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -270,7 +270,7 @@ export default function CharacterMaker() {
           {characters.map((c, i) => <option key={i} value={i}>{slotLabel(i)}　{c.height}cm{c.name.trim() && `　${c.name.trim()}`}</option>)}
         </select>
       </label>}
-      <span className="save-note" role="status">{storageStatus}</span>
+      {storageStatus && <span className="save-note" role="status">{storageStatus}</span>}
     </div>
     <section className="maker-layout" aria-label="キャラクター設定と生成結果">
       <div className="editor-column">
