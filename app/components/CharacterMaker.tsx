@@ -299,8 +299,8 @@ export default function CharacterMaker() {
         </aside>
         <section className="library-panel" aria-labelledby="library-title"><div className="library-heading"><h2 id="library-title">保存したキャラ</h2><span>{library.length} / {MAX_SAVED}</span></div>
           <p className="field-hint" hidden>読み込み先を選んでください。編集後に保存すると、元のキャラを残して新しく保存します。</p>
-          {library.length === 0 && <p className="library-empty">保存したキャラはここに表示されます。</p>}
-          <ul className="saved-list">{library.map((entry, index) => <li key={entry.id}>
+          {library.length === 0 && <p className="library-empty" hidden>保存したキャラはここに表示されます。</p>}
+          <ul className="saved-list" hidden={library.length === 0}>{library.map((entry, index) => <li key={entry.id}>
             <div><strong>{entry.character.name || "名前なし"}</strong><small>{entry.character.height}cm · {weightFor(entry.character)}kg · {profileFor(entry.character).label}</small></div>
             <div className="library-buttons">
               {characters.map((_, slot) => <button type="button" key={slot} aria-label={`${entry.character.name}を${slotLabel(slot)}に読み込む`} onClick={() => loadCharacter(entry, slot)}>{slotLabel(slot)}へ</button>)}
