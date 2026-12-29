@@ -297,7 +297,7 @@ export default function CharacterMaker() {
             onSave={saveCharacter} onGenerate={() => { changeCharacter(regenerate(current)); setMessage(current.lockedWeight !== null || current.weightMode === "manual" ? "指定した体重で結果を更新しました。" : "体重の候補を更新しました。"); resultRef.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" }); }} />
         </aside>
         <section className="library-panel" aria-labelledby="library-title"><div className="library-heading"><h2 id="library-title">保存したキャラ</h2><span>{library.length} / {MAX_SAVED}</span></div>
-          <p className="field-hint">読み込み先を選んでください。編集後に保存すると、元のキャラを残して新しく保存します。</p>
+          <p className="field-hint" hidden>読み込み先を選んでください。編集後に保存すると、元のキャラを残して新しく保存します。</p>
           {library.length === 0 && <p className="library-empty">保存したキャラはここに表示されます。</p>}
           <ul className="saved-list">{library.map((entry, index) => <li key={entry.id}>
             <div><strong>{entry.character.name || "名前なし"}</strong><small>{entry.character.height}cm · {weightFor(entry.character)}kg · {profileFor(entry.character).label}</small></div>

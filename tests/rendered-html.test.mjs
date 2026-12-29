@@ -53,6 +53,8 @@ test("server-renders the character maker", async () => {
   assert.match(html, /ダークモード/);
   assert.match(html, /<p class="privacy-note"\s+hidden\b/);
   assert.match(html, /保存したキャラ/);
+  assert.match(html, /<p class="field-hint"\s+hidden[^>]*>読み込み先を選んでください。/);
+  assert.match(html, /保存したキャラはここに表示されます。/);
   assert.match(html, /比較URLをコピー/);
   assert.match(html, /結果をPNGで保存/);
   assert.match(html, /<section class="how-it-works"[^>]*\shidden\b/);
