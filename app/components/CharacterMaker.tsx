@@ -297,7 +297,8 @@ export default function CharacterMaker() {
           <CharacterEditor key={activeSlot} character={current} slot={activeSlot} onChange={changeCharacter} ready={ready}
             onSave={saveCharacter} onGenerate={() => { changeCharacter(regenerate(current)); setMessage(current.lockedWeight !== null || current.weightMode === "manual" ? "指定した体重で結果を更新しました。" : "体重の候補を更新しました。"); resultRef.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" }); }} />
         </aside>
-        <section className="library-panel" aria-labelledby="library-title"><div className="library-heading"><h2 id="library-title">保存したキャラ</h2><span>{library.length} / {MAX_SAVED}</span></div>
+        <section className="library-panel" aria-labelledby="library-title" hidden={library.length === 0}>
+          <div className="library-heading"><h2 id="library-title">保存したキャラ</h2><span>{library.length} / {MAX_SAVED}</span></div>
           <p className="field-hint" hidden>読み込み先を選んでください。編集後に保存すると、元のキャラを残して新しく保存します。</p>
           {library.length === 0 && <p className="library-empty" hidden>保存したキャラはここに表示されます。</p>}
           <ul className="saved-list" hidden={library.length === 0}>{library.map((entry, index) => <li key={entry.id}>
@@ -306,12 +307,12 @@ export default function CharacterMaker() {
               {characters.map((_, slot) => <button type="button" key={slot} aria-label={`${entry.character.name}を${slotLabel(slot)}に読み込む`} onClick={() => loadCharacter(entry, slot)}>{slotLabel(slot)}へ</button>)}
               <button className="delete-saved" type="button" aria-label={`${entry.character.name}の保存を削除`} onClick={() => { if (persistLibrary(library.filter((c) => c.id !== entry.id), "保存を削除しました。元に戻せます。")) setUndo({ item: entry, index }); }}>×</button></div>
           </li>)}</ul>
-          {undo && <button type="button" className="text-button" onClick={() => {
-            if (library.length >= MAX_SAVED) { setMessage("保存件数が上限のため復元できません。1件空けてください。"); return; }
-            const restored = [...library]; restored.splice(Math.min(undo.index, restored.length), 0, undo.item);
-            if (persistLibrary(restored, "削除したキャラを復元しました。")) setUndo(null);
-          }}>直前の削除を元に戻す</button>}
         </section>
+        {undo && <button type="button" className="text-button" onClick={() => {
+          if (library.length >= MAX_SAVED) { setMessage("保存件数が上限のため復元できません。1件空けてください。"); return; }
+          const restored = [...library]; restored.splice(Math.min(undo.index, restored.length), 0, undo.item);
+          if (persistLibrary(restored, "削除したキャラを復元しました。")) setUndo(null);
+        }}>直前の削除を元に戻す</button>}
       </div>
       <section className="result-column" aria-labelledby="result-heading">
         {!people && <div className="object-choices"><div className="comparison-controls"><h3>何と比べる？</h3><label className="comparison-select-wrap"><span className="sr-only">比較対象を選択</span><select value={state.comparisonId} onChange={(e) => change({ ...state, comparisonId: e.target.value })}>
