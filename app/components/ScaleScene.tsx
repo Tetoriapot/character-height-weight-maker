@@ -1,6 +1,6 @@
 import { useId } from "react";
 import {
-  characterName, landmarks, profileFor, slotLabel, DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING,
+  characterName, landmarks, profileFor, slotLabel, DEFAULT_OVERLAY_SPACING, overlayLayout,
   DEFAULT_OVERLAY_TRANSPARENCY, overlayPaint, type Character,
 } from "../lib/character";
 import Silhouette from "./MannequinSilhouette";
@@ -173,31 +173,29 @@ function BodyGuides({ character, index, cx, pointX = cx, reach, baseY, pixelsPer
 
 type GroupProps = { characters: Character[]; showGuides: boolean };
 
-type OverlaySettings = { frontSlot: number; overlaySpacing: number; overlayTransparency: number; individualTransparency: boolean };
+type OverlaySettings = {
+  frontSlot: number; overlaySpacing: number; individualSpacing: boolean;
+  overlayTransparency: number; individualTransparency: boolean;
+};
 
-function OverlayScene({ characters, showGuides, frontSlot, description, overlaySpacing, overlayTransparency, individualTransparency }:
-  GroupProps & OverlaySettings & { description: string }) {
+function OverlayScene({
+  characters, showGuides, frontSlot, description, overlaySpacing, individualSpacing, overlayTransparency, individualTransparency,
+}: GroupProps & OverlaySettings & { description: string }) {
   const baseY = 430;
-  const pixelsPerCm = 1.65;
-  const gaps = characters.length - 1;
-  const shortest = Math.min(...characters.map(c => c.height)) * pixelsPerCm;
-  const maxStandardSpan = Math.min(32 * gaps, 92);
-  const standardStep = Math.min(shortest * 0.12, maxStandardSpan / gaps);
-  const step = standardStep * (overlaySpacing / 100);
-  // Reserve space for the widest setting so moving the slider never rescales the figures.
-  const pad = Math.max(0, (maxStandardSpan * MAX_OVERLAY_SPACING / 100 - 92) / 2);
+  const { pixelsPerCm, pad, positions } = overlayLayout(characters, overlaySpacing, individualSpacing);
   const width = 800 + 2 * pad;
   const figures = characters.map((c, i) => ({
-    c, i, cx: 400 + (i - (characters.length - 1) / 2) * step, top: baseY - c.height * pixelsPerCm,
+    c, i, cx: 400 + positions[i].offset, top: baseY - c.height * pixelsPerCm,
   }));
   const front = figures[frontSlot];
   const ranked = [...figures].sort((a, b) => a.top - b.top);
   const layers = [...ranked.filter(f => f.i !== frontSlot), front];
-  // Split by slot, even when all figures have the same x at zero spacing.
+  // Balance labels by horizontal position, keeping slot order for coincident figures.
   const remaining = [Math.ceil(figures.length / 2), Math.floor(figures.length / 2)];
+  const left = new Set([...figures].sort((a, b) => a.cx - b.cx).slice(0, remaining[0]).map(f => f.i));
   const nextY = [40, 40];
   const labels = ranked.map(({ c, i, cx, top }) => {
-    const side = i <= gaps / 2 ? 0 : 1;
+    const side = left.has(i) ? 0 : 1;
     remaining[side]--;
     const y = Math.min(Math.max(top, nextY[side]), baseY - 34 - remaining[side] * 56);
     nextY[side] = y + 56;
@@ -230,7 +228,7 @@ function OverlayScene({ characters, showGuides, frontSlot, description, overlayS
 }
 
 export function GroupScene({
-  characters, showGuides, frontSlot, overlaySpacing = DEFAULT_OVERLAY_SPACING,
+  characters, showGuides, frontSlot, overlaySpacing = DEFAULT_OVERLAY_SPACING, individualSpacing = false,
   overlayTransparency = DEFAULT_OVERLAY_TRANSPARENCY, individualTransparency = false,
 }: GroupProps & Partial<OverlaySettings>) {
   const heights = characters.map((c) => c.height);
@@ -241,7 +239,8 @@ export function GroupScene({
     <div className="group-range">最大の身長差 <strong>{range}cm</strong></div>
     {frontSlot !== undefined
       ? <OverlayScene characters={characters} frontSlot={frontSlot} description={description} showGuides={showGuides}
-          overlaySpacing={overlaySpacing} overlayTransparency={overlayTransparency} individualTransparency={individualTransparency} />
+          overlaySpacing={overlaySpacing} individualSpacing={individualSpacing}
+          overlayTransparency={overlayTransparency} individualTransparency={individualTransparency} />
       : <LineupScene characters={characters} tallest={tallest} description={description} showGuides={showGuides} />}
   </div>;
 }

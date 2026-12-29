@@ -8,7 +8,7 @@ import {
   slotLabel, newCharacter, genders, comparisons, profileFor, weightFor, bmiFor, characterName, landmarks, pairNotes,
   initialState, normalizeState, normalizeCharacter, normalizeLibrary, regenerate, encodeShare, decodeShare,
   STORAGE_KEY, LEGACY_KEY, LIBRARY_KEY, MAX_SAVED, MAX_CHARACTERS,
-  DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING, DEFAULT_OVERLAY_TRANSPARENCY, overlayPaint,
+  DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING, DEFAULT_OVERLAY_TRANSPARENCY, overlayLayout, overlayPaint,
   type Character, type MakerState, type SavedCharacter,
 } from "../lib/character";
 
@@ -30,22 +30,68 @@ function CharacterSummary({ character: c, slot, state }: { character: Character;
   </section>;
 }
 
-function OverlaySlider({ id, label, value, max, onChange, onReset, resetDisabled, slot, caption = label }: {
-  id: string; label: string; value: number; max: number; onChange: (value: number) => void;
+function OverlaySlider({ id, label, value, min = 0, max, onChange, onReset, resetDisabled, slot, caption = label }: {
+  id: string; label: string; value: number; min?: number; max: number; onChange: (value: number) => void;
   onReset: () => void; resetDisabled: boolean; slot?: number; caption?: string;
 }) {
   const reset = slot === undefined ? "標準に戻す" : "自動に戻す";
-  return <div className="overlay-slider">
+  const display = min === 0 ? `${value}%` : value === 0 ? "中央" : `${value < 0 ? "左" : "右"}${Math.abs(value)}%`;
+  return <div className={min < 0 ? "overlay-slider position-slider" : "overlay-slider"}>
     <label htmlFor={id}>
       {slot !== undefined && <span className={`slot-dot slot-${slot}`}>{slotLabel(slot)}</span>}
       <span className="slider-caption" title={caption}>{caption}</span>
     </label>
-    <input id={id} className="height-range" type="range" min={0} max={max} aria-label={label}
-      value={value} aria-valuetext={`${value}%`}
-      style={{ "--range-progress": `${100 * value / max}%` } as CSSProperties}
+    <input id={id} className="height-range" type="range" min={min} max={max} aria-label={label}
+      value={value} aria-valuetext={display}
+      style={{ "--range-progress": `${100 * (value - min) / (max - min)}%` } as CSSProperties}
       onChange={e => onChange(e.currentTarget.valueAsNumber)} />
-    <output htmlFor={id}>{value}%</output>
+    <output htmlFor={id}>{display}</output>
     <button type="button" aria-label={`${label}を${reset}`} disabled={resetDisabled} onClick={onReset}>{reset}</button>
+  </div>;
+}
+
+function OverlayAdjustment({ kind, state, change, changeCharacter }: {
+  kind: "spacing" | "transparency"; state: MakerState; change: (next: MakerState) => void;
+  changeCharacter: (character: Character, slot: number) => void;
+}) {
+  const spacing = kind === "spacing";
+  const title = spacing ? "横のずれ幅" : "シルエットの透明度";
+  const label = spacing ? title : "透明度";
+  const mode = spacing ? "individualSpacing" : "individualTransparency";
+  const common = spacing ? "overlaySpacing" : "overlayTransparency";
+  const field = spacing ? "offsetX" : "transparency";
+  const standard = spacing ? DEFAULT_OVERLAY_SPACING : DEFAULT_OVERLAY_TRANSPARENCY;
+  const { characters } = state;
+  const layout = spacing && state.individualSpacing ? overlayLayout(characters, state.overlaySpacing, true) : null;
+
+  return <div className="overlay-adjustment">
+    <div className="overlay-mode">
+      <span>{title}</span>
+      <div className="mode-switch" role="group" aria-label={`${label}の調整方法`}>
+        {[false, true].map(individual => <button key={String(individual)} type="button"
+          aria-pressed={state[mode] === individual} className={state[mode] === individual ? "selected" : ""}
+          onClick={() => change({ ...state, [mode]: individual })}>
+          {individual ? "キャラ別" : "一括"}
+        </button>)}
+      </div>
+    </div>
+    {state[mode]
+      ? <div className="individual-sliders" role="group" aria-label={`キャラ別の${label}`}>
+          {characters.map((c, i) => {
+            const caption = c.name.trim() || `${c.height}cm`;
+            const value = layout ? layout.positions[i].percent
+              : overlayPaint(state.overlayTransparency, i === state.frontSlot, characters.length, c.transparency).transparency;
+            return <OverlaySlider key={i} id={`overlay-${kind}-${i}`} slot={i} caption={caption}
+              label={`${slotLabel(i)} ${caption}の${label}`} value={value} min={spacing ? -100 : 0} max={100}
+              resetDisabled={c[field] === undefined}
+              onReset={() => changeCharacter({ ...c, [field]: undefined }, i)}
+              onChange={next => changeCharacter({ ...c, [field]: next }, i)} />;
+          })}
+        </div>
+      : <OverlaySlider id={`overlay-${kind}`} label={title} caption="全員" value={state[common]}
+          max={spacing ? MAX_OVERLAY_SPACING : 100} resetDisabled={state[common] === standard}
+          onReset={() => change({ ...state, [common]: standard })}
+          onChange={value => change({ ...state, [common]: value })} />}
   </div>;
 }
 
@@ -347,43 +393,15 @@ export default function CharacterMaker() {
               <CharacterSummary character={a} slot={0} state={state} />
               {people && <CharacterSummary character={b} slot={1} state={state} />}
             </div>}
-          {overlay && <div className="overlay-controls" data-html2canvas-ignore="true">
-            <OverlaySlider id="overlay-spacing" label="横のずれ幅" value={state.overlaySpacing}
-              max={MAX_OVERLAY_SPACING} resetDisabled={state.overlaySpacing === DEFAULT_OVERLAY_SPACING}
-              onReset={() => change({ ...state, overlaySpacing: DEFAULT_OVERLAY_SPACING })}
-              onChange={overlaySpacing => change({ ...state, overlaySpacing })} />
-            <div className="transparency-mode">
-              <span>シルエットの透明度</span>
-              <div className="mode-switch" role="group" aria-label="透明度の調整方法">
-                {[false, true].map(individual => <button key={String(individual)} type="button"
-                  aria-pressed={state.individualTransparency === individual}
-                  className={state.individualTransparency === individual ? "selected" : ""}
-                  onClick={() => change({ ...state, individualTransparency: individual })}>
-                  {individual ? "キャラ別" : "一括"}
-                </button>)}
-              </div>
-            </div>
-            {state.individualTransparency
-              ? <div className="individual-sliders" role="group" aria-label="キャラ別の透明度">
-                  {characters.map((c, i) => {
-                    const caption = c.name.trim() || `${c.height}cm`;
-                    const { transparency } = overlayPaint(state.overlayTransparency, i === state.frontSlot, characters.length, c.transparency);
-                    return <OverlaySlider key={i} id={`overlay-transparency-${i}`} slot={i} caption={caption}
-                      label={`${slotLabel(i)} ${caption}の透明度`} value={transparency} max={100}
-                      resetDisabled={c.transparency === undefined}
-                      onReset={() => changeCharacter({ ...c, transparency: undefined }, i)}
-                      onChange={value => changeCharacter({ ...c, transparency: value }, i)} />;
-                  })}
-                </div>
-              : <OverlaySlider id="overlay-transparency" label="シルエットの透明度" caption="全員" value={state.overlayTransparency}
-                  max={100} resetDisabled={state.overlayTransparency === DEFAULT_OVERLAY_TRANSPARENCY}
-                  onReset={() => change({ ...state, overlayTransparency: DEFAULT_OVERLAY_TRANSPARENCY })}
-                  onChange={overlayTransparency => change({ ...state, overlayTransparency })} />}
+          {overlay && <div className="overlay-controls" data-html2canvas-ignore="true"
+            data-compact={state.individualSpacing && state.individualTransparency}>
+            <OverlayAdjustment kind="spacing" state={state} change={change} changeCharacter={changeCharacter} />
+            <OverlayAdjustment kind="transparency" state={state} change={change} changeCharacter={changeCharacter} />
           </div>}
           {group || overlay
             ? <GroupScene characters={characters} showGuides={state.showGuides} frontSlot={overlay ? state.frontSlot : undefined}
                 overlaySpacing={state.overlaySpacing} overlayTransparency={state.overlayTransparency}
-                individualTransparency={state.individualTransparency} />
+                individualSpacing={state.individualSpacing} individualTransparency={state.individualTransparency} />
             : <ScaleScene character={a} partner={people ? b : undefined} comparison={comparison} showGuides={state.showGuides} />}
           {group && <GroupSummary state={state} />}
           {state.showGuides && <GuideTable characters={people ? characters : [a]} />}

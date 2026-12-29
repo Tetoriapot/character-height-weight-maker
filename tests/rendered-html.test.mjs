@@ -292,6 +292,40 @@ test("individual overlay settings track each silhouette across foreground and gr
   }
 });
 
+test("each horizontal slider moves only its own silhouette, leader and guide anchor", async () => {
+  const { GroupScene } = await loadComponent("ScaleScene", {
+    "./MannequinSilhouette": await loadSilhouette(),
+    "./objectOutlines": { objectOutlines },
+  });
+  for (let n = 2; n <= character.MAX_CHARACTERS; n++) {
+    const cast = Array.from({ length: n }, (_, i) => ({
+      ...character.newCharacter(), height: i % 2 ? 100 : 230, transparency: 10 + i,
+    }));
+    const front = Math.floor(n / 2);
+    const draw = (characters, individualSpacing = true, frontSlot = front) => renderToStaticMarkup(createElement(GroupScene, {
+      characters, frontSlot: frontSlot ?? undefined, individualSpacing, overlaySpacing: 173, individualTransparency: true, showGuides: true,
+    }));
+    const coords = svg => Object.fromEntries([...svg.matchAll(/class="group-person slot-(\d+)[^"]*"[^>]*><g [^>]*transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/g)]
+      .map(([, slot, x, y, scale]) => [slot, { x: Number(x), y, scale }]));
+    const bulk = draw(cast, false);
+    assert.equal(draw(cast), bulk);
+    const original = coords(bulk);
+    const limit = Math.max(46, Math.min(32 * (n - 1), 92));
+    for (const offsetX of [-100, -35, 0, 72, 100]) {
+      const adjusted = cast.map((c, i) => i === front ? { ...c, offsetX } : c);
+      const svg = draw(adjusted);
+      const figures = coords(svg);
+      assert.deepEqual(figures, { ...original, [front]: { ...original[front], x: 400 + limit * offsetX / 100 } });
+      const leaders = [...svg.matchAll(/class="overlay-marker slot-(\d+)[^"]*"><path d="[^"]*H([\d.]+)"/g)];
+      assert.equal(leaders.length, n);
+      for (const [, i, x] of leaders) assert.equal(Number(x), figures[i].x);
+      assert.deepEqual([...svg.matchAll(/<circle cx="([\d.]+)"/g)].map(m => Number(m[1])), Array(4).fill(figures[front].x));
+      assert.equal(draw(adjusted, false), bulk);
+      assert.equal(draw(adjusted, true, null), draw(cast, false, null));
+    }
+  }
+});
+
 test("keeps editable BMI and comparison data external", async () => {
   const [bmiSource, comparisonSource, packageSource] = await Promise.all([
     readFile(new URL("../app/data/bmi-profiles.json", import.meta.url), "utf8"),

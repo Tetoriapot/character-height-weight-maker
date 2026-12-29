@@ -19,13 +19,14 @@ export function slotLabel(slot: number) {
 export type Character = {
   name: string; height: number; gender: string; bodyType: string;
   transparency?: number;
+  offsetX?: number;
   seed: number; weightMode: "auto" | "manual"; manualWeight: number; lockedWeight: number | null;
 };
 export type MakerState = {
   // Keep the v2 "pair" key for the people view, including larger groups.
   version: 2; characters: Character[]; mode: "pair" | "object";
   overlay: boolean; frontSlot: number; overlaySpacing: number; overlayTransparency: number;
-  individualTransparency: boolean;
+  individualTransparency: boolean; individualSpacing: boolean;
   comparisonId: string; showGuides: boolean; showWeight: boolean; showBmi: boolean;
 };
 export type SavedCharacter = { id: string; character: Character; savedAt: string };
@@ -35,7 +36,8 @@ export function newCharacter(second = false): Character {
 }
 export function initialState(): MakerState {
   return { version: 2, characters: [newCharacter(), newCharacter(true)], mode: "pair", overlay: false, frontSlot: 0,
-    overlaySpacing: DEFAULT_OVERLAY_SPACING, overlayTransparency: DEFAULT_OVERLAY_TRANSPARENCY, individualTransparency: false,
+    overlaySpacing: DEFAULT_OVERLAY_SPACING, overlayTransparency: DEFAULT_OVERLAY_TRANSPARENCY,
+    individualTransparency: false, individualSpacing: false,
     comparisonId: "average-man", showGuides: false, showWeight: true, showBmi: true };
 }
 function record(value: unknown): Record<string, unknown> {
@@ -59,6 +61,8 @@ export function normalizeCharacter(value: unknown, fallback = newCharacter()): C
     bodyType: choice(v.bodyType, profiles, fallback.bodyType),
     ...(typeof v.transparency === "number" && Number.isFinite(v.transparency)
       ? { transparency: numeric(v.transparency, 0, 0, 100) } : {}),
+    ...(typeof v.offsetX === "number" && Number.isFinite(v.offsetX)
+      ? { offsetX: numeric(v.offsetX, 0, -100, 100) } : {}),
     seed: numeric(v.seed, fallback.seed, 0, 1, 1000000),
     weightMode: v.weightMode === "manual" ? "manual" : "auto",
     manualWeight: numeric(v.manualWeight, fallback.manualWeight, 1, 500, 10),
@@ -81,6 +85,7 @@ export function normalizeState(value: unknown): MakerState {
     overlaySpacing: numeric(v.overlaySpacing, d.overlaySpacing, 0, MAX_OVERLAY_SPACING),
     overlayTransparency: numeric(v.overlayTransparency, d.overlayTransparency, 0, 100),
     individualTransparency: v.individualTransparency === true,
+    individualSpacing: v.individualSpacing === true,
     frontSlot: typeof v.frontSlot === "number" && Number.isInteger(v.frontSlot) && v.frontSlot >= 0 && v.frontSlot < Math.min(chars.length, MAX_CHARACTERS) ? v.frontSlot : 0,
     comparisonId: choice(v.comparisonId, comparisons, d.comparisonId),
     showGuides: v.showGuides === true,
@@ -88,6 +93,24 @@ export function normalizeState(value: unknown): MakerState {
     showBmi: v.showBmi !== false,
   };
 }
+// Keep the scale and space for labels fixed while a slider moves. Automatic
+// positions retain full precision so changing modes alone never shifts a figure.
+export function overlayLayout(characters: Character[], spacing: number, individual: boolean) {
+  const pixelsPerCm = 1.65;
+  const gaps = characters.length - 1;
+  const shortest = Math.min(...characters.map(c => c.height)) * pixelsPerCm;
+  const maxStandardSpan = Math.min(32 * gaps, 92);
+  const standardStep = Math.min(shortest * 0.12, maxStandardSpan / gaps);
+  const step = standardStep * (spacing / 100);
+  const limit = Math.max(46, maxStandardSpan * MAX_OVERLAY_SPACING / 200);
+  const positions = characters.map((c, i) => {
+    const manual = individual ? c.offsetX : undefined;
+    const offset = manual === undefined ? (i - gaps / 2) * step : manual * limit / 100;
+    return { offset, percent: manual ?? Math.round(offset * 100 / limit) };
+  });
+  return { pixelsPerCm, pad: limit - 46, positions };
+}
+
 // Automatic layers keep the original contrast. A manual percentage describes
 // the actual fill, regardless of the character's position or the group size.
 export function overlayPaint(common: number, isFront: boolean, count: number, individual?: number) {
@@ -174,17 +197,20 @@ export function pairNotes(a: Character, b: Character) {
 export function sharePayload(state: MakerState) {
   const overlay = state.mode === "pair" && state.overlay;
   const individual = overlay && state.individualTransparency;
+  const individualSpacing = overlay && state.individualSpacing;
   return {
     v: 2, mode: state.mode, comparisonId: state.comparisonId, showGuides: state.showGuides,
     ...(overlay ? {
       overlay: true, frontSlot: state.frontSlot,
       overlaySpacing: state.overlaySpacing, overlayTransparency: state.overlayTransparency,
       ...(individual ? { individualTransparency: true } : {}),
+      ...(individualSpacing ? { individualSpacing: true } : {}),
     } : {}),
     showWeight: state.showWeight, showBmi: state.showBmi,
     characters: (state.mode === "pair" ? state.characters : state.characters.slice(0, 1)).map((c) => ({
       name: c.name, height: c.height, gender: c.gender, bodyType: c.bodyType,
       ...(individual && c.transparency !== undefined ? { transparency: c.transparency } : {}),
+      ...(individualSpacing && c.offsetX !== undefined ? { offsetX: c.offsetX } : {}),
       ...(state.showWeight || state.showBmi ? { weight: weightFor(c) } : {}),
     })),
   };

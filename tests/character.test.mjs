@@ -124,6 +124,46 @@ test("old drafts and invalid individual values use automatic transparency", () =
   }
 });
 
+test("character offsets persist independently from transparency and are only shared when active", () => {
+  const state = { ...initialState(), overlay: true, overlaySpacing: 165, frontSlot: 4,
+    characters: Array.from({ length: MAX_CHARACTERS }, (_, i) => ({
+      ...newCharacter(), name: "葵".repeat(39) + i.toString(16), transparency: i * 8,
+      ...(i === 11 ? {} : { offsetX: i * 20 - 100 }),
+    })) };
+  for (const individualSpacing of [false, true]) {
+    for (const individualTransparency of [false, true]) {
+      const draft = { ...state, individualSpacing, individualTransparency };
+      assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(draft))), draft);
+      const hash = "#c=" + encodeShare(draft);
+      assert.ok(hash.length < 6000);
+      const shared = decodeShare(hash);
+      assert.equal(shared.individualSpacing, individualSpacing);
+      assert.equal(shared.individualTransparency, individualTransparency);
+      assert.equal(shared.overlaySpacing, 165);
+      for (const [i, c] of shared.characters.entries()) {
+        assert.equal(c.offsetX, individualSpacing ? state.characters[i].offsetX : undefined);
+        assert.equal(c.transparency, individualTransparency ? state.characters[i].transparency : undefined);
+      }
+      for (const other of [{ mode: "object" }, { overlay: false }]) {
+        assert.doesNotMatch(JSON.stringify(sharePayload({ ...draft, ...other })), /"offsetX"|"individualSpacing"/);
+      }
+    }
+  }
+  const [saved] = normalizeLibrary([{ id: "left", character: state.characters[0] }]);
+  assert.equal(normalizeCharacter(saved.character).offsetX, -100);
+});
+
+test("legacy and malformed offsets fall back to automatic positions and zero stays centered", () => {
+  assert.equal(normalizeState({ overlay: true }).individualSpacing, false);
+  assert.equal(normalizeState({ individualSpacing: "true" }).individualSpacing, false);
+  for (const [input, expected] of [[-102, -100], [0, 0], [130, 100], [-23.7, -24], [null], ["12"], [NaN], [Infinity]]) {
+    const c = { ...newCharacter(), offsetX: input };
+    assert.equal(normalizeCharacter(c).offsetX, expected);
+    const draft = { ...initialState(), overlay: true, individualSpacing: true, characters: [c, newCharacter()] };
+    assert.equal(decodeShare("#c=" + encodeShare(draft)).characters[0].offsetX, expected);
+  }
+});
+
 test("existing links stay side by side and invalid foreground selections fall back to A", () => {
   const state = initialState();
   assert.equal(decodeShare("#c=" + encodeShare(state)).overlay, false);
