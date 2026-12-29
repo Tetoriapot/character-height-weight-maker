@@ -28,11 +28,13 @@
 .theme-toggle { font-size: 23px; }
 .hero { padding: 55px 0 44px; }
 .hero h1 { font-size: clamp(35px, 4.8vw, 60px); }
-.workspace-toolbar { width: min(1240px, calc(100% - 48px)); margin: 18px auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.workspace-toolbar > span { font-size: 12px; color: var(--muted); }
+.workspace-toolbar { width: min(1240px, calc(100% - 48px)); margin: 18px auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.workspace-toolbar > span { margin-left: auto; font-size: 12px; color: var(--muted); }
+.comparison-modes { display: flex; gap: 12px; min-width: 0; }
 .mode-switch { display: flex; padding: 5px; border-radius: 15px; border: 1px solid var(--line); background: var(--card-bg); }
 .mode-switch button { min-height: 44px; padding: 0 19px; border: 0; border-radius: 10px; background: transparent; font-size: 13px; font-weight: 800; cursor: pointer; }
-.mode-switch button.selected { color: var(--accent-ink); background: var(--surface-blue); }
+.mode-switch button:hover { color: var(--accent-ink); }
+.mode-switch button.selected { color: var(--accent-ink); background: var(--surface-blue); box-shadow: inset 0 0 0 1px var(--accent); }
 .maker-layout { grid-template-columns: minmax(300px, .68fr) minmax(0, 1.32fr); gap: 22px; }
 .editor-column { min-width: 0; }
 .settings-card { padding: 24px; }
@@ -117,6 +119,7 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 @media (max-width: 1040px) {
   .site-header { row-gap: 10px; }
   .view-controls { order: 1; width: 100%; justify-content: center; }
+  .mode-switch button { padding-inline: 12px; }
 }
 @media (max-width: 560px) {
   .header-tools { width: 100%; justify-content: space-between; }
@@ -162,11 +165,6 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .group-range strong { font-size: 21px; color: var(--accent-ink); }
 .group-scene .scale-scene { min-width: 0; }
 .group-scene .scale-scene * { transition-property: none; }
-.layout-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 14px; }
-.layout-controls .mode-switch { padding: 4px; border-radius: 12px; }
-.layout-controls .mode-switch button { min-height: 38px; border-radius: 8px; }
-.layout-controls button:hover { color: var(--accent-ink); }
-.layout-controls button.selected { box-shadow: inset 0 0 0 1px var(--accent); }
 .front-select { display: flex; gap: 10px; align-items: center; font-size: 13px; font-weight: 700; flex: 1 1 180px; min-width: 0; white-space: nowrap; }
 .front-select select { min-width: 0; max-width: 230px; flex: 1; padding: 8px; min-height: 40px; text-overflow: ellipsis; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card-bg); color: var(--text); cursor: pointer; }
 .lineup-scroll { overflow-x: auto; scrollbar-width: thin; border-radius: 12px; }
@@ -250,9 +248,10 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
   .group-summary + .guide-table-wrap { padding: 10px 5px; }
   .group-summary + .guide-table-wrap :is(td, th) { font-size: 11px; padding-inline: 1px; white-space: nowrap; }
   .settings-card, .result-card { padding: 18px; }
-  .workspace-toolbar, .mode-switch { width: calc(100% - 32px); }
-  .mode-switch { width: 100%; }
-  .mode-switch button { flex: 1; padding: 0 10px; font-size: 12px; }
+  .comparison-modes { width: 100%; gap: 6px; }
+  .mode-switch { flex: 1 1 auto; padding: 3px; }
+  .mode-switch button { flex: 1 1 auto; padding: 0 4px; font-size: 12px; }
+  .front-select select { max-width: none; }
   .scale-scene { min-width: 0; width: 100%; }
   .scene-wrap { margin-right: 0; padding-right: 0; overflow: visible; padding-top: 35px; }
   .scene-difference { top: 0; left: 50%; padding: 5px 10px; }
@@ -271,4 +270,7 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
   .card-footer > p { font-size: 7px; }
   .export-buttons > button { flex: 1 1 150px; }
   .save-note { display: none; }
+}
+@media (max-width: 359px) {
+  .mode-switch button { font-size: 11px; padding-inline: 2px; }
 }

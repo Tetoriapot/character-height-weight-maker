@@ -253,10 +253,23 @@ export default function CharacterMaker() {
       <div className="hero-points"><span>✓ 2〜{MAX_CHARACTERS}人で比較</span><span>✓ キャラ保存</span><span>✓ PNG・URL共有</span></div>
     </section>
     <div className="workspace-toolbar">
-      <div className="mode-switch" aria-label="比較モード">
-        <button type="button" aria-pressed={people} className={people ? "selected" : ""} onClick={() => change({ ...state, mode: "pair" })}>{characters.length}人で比べる</button>
-        <button type="button" aria-pressed={!people} className={!people ? "selected" : ""} onClick={() => { change({ ...state, mode: "object" }); setActiveSlot(0); }}>身近な物と比べる</button>
+      <div className="comparison-modes">
+        <div className="mode-switch" role="group" aria-label="比較モード">
+          <button type="button" aria-pressed={people} className={people ? "selected" : ""} onClick={() => change({ ...state, mode: "pair" })}>{characters.length}人で比べる</button>
+          <button type="button" aria-pressed={!people} className={!people ? "selected" : ""} onClick={() => { change({ ...state, mode: "object" }); setActiveSlot(0); }}>身近な物と比べる</button>
+        </div>
+        {people && <div className="mode-switch" role="group" aria-label="人物の並べ方">
+          <button type="button" className={!overlay ? "selected" : ""} aria-pressed={!overlay}
+            onClick={() => change({ ...state, overlay: false })}>横並び</button>
+          <button type="button" className={overlay ? "selected" : ""} aria-pressed={overlay}
+            onClick={() => change({ ...state, overlay: true })}>重ねて表示</button>
+        </div>}
       </div>
+      {overlay && <label className="front-select">最前面
+        <select value={state.frontSlot} aria-label="最前面に表示するキャラ" onChange={e => change({ ...state, frontSlot: Number(e.target.value) })}>
+          {characters.map((c, i) => <option key={i} value={i}>{slotLabel(i)}　{c.height}cm{c.name.trim() && `　${c.name.trim()}`}</option>)}
+        </select>
+      </label>}
       <span className="save-note" role="status">{storageStatus}</span>
     </div>
     <section className="maker-layout" aria-label="キャラクター設定と生成結果">
@@ -300,19 +313,6 @@ export default function CharacterMaker() {
         </section>
       </div>
       <section className="result-column" aria-labelledby="result-heading">
-        {people && <div className="layout-controls">
-          <div className="mode-switch" role="group" aria-label="人物の並べ方">
-            <button type="button" className={!overlay ? "selected" : ""} aria-pressed={!overlay}
-              onClick={() => change({ ...state, overlay: false })}>横並び</button>
-            <button type="button" className={overlay ? "selected" : ""} aria-pressed={overlay}
-              onClick={() => change({ ...state, overlay: true })}>重ねて表示</button>
-          </div>
-          {overlay && <label className="front-select">最前面
-            <select value={state.frontSlot} aria-label="最前面に表示するキャラ" onChange={e => change({ ...state, frontSlot: Number(e.target.value) })}>
-              {characters.map((c, i) => <option key={i} value={i}>{slotLabel(i)}　{c.height}cm{c.name.trim() && `　${c.name.trim()}`}</option>)}
-            </select>
-          </label>}
-        </div>}
         {!people && <div className="object-choices"><div className="comparison-controls"><h3>何と比べる？</h3><label className="comparison-select-wrap"><span className="sr-only">比較対象を選択</span><select value={state.comparisonId} onChange={(e) => change({ ...state, comparisonId: e.target.value })}>
           {Array.from(new Set(comparisons.map((c) => c.group))).map((group) => <optgroup key={group} label={group}>{comparisons.filter((c) => c.group === group).map((c) => <option key={c.id} value={c.id}>{c.label}（{c.height}cm）</option>)}</optgroup>)}
         </select></label></div><div className="quick-comparisons">{["average-man", "average-woman", "door", "vending-machine", "kei-car"].map((id) => {

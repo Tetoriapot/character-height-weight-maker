@@ -41,8 +41,10 @@ test("server-renders the character maker", async () => {
   assert.equal((html.match(/class="view-controls"/g) ?? []).length, 1);
   assert.doesNotMatch(html, /顔・頭の大きさ|年齢|head-size|age-grid/);
   assert.match(html, /キャラを追加/);
-  assert.match(html, /横並び/);
-  assert.match(html, /重ねて表示/);
+  const modes = html.match(/<div class="comparison-modes">([\s\S]*?)<span class="save-note"/)?.[1] ?? "";
+  assert.match(modes, /比較モード[\s\S]*人で比べる[\s\S]*身近な物と比べる[\s\S]*人物の並べ方[\s\S]*横並び[\s\S]*重ねて表示/);
+  assert.equal((modes.match(/<button /g) ?? []).length, 4);
+  assert.equal((html.match(/aria-label="人物の並べ方"/g) ?? []).length, 1);
   assert.match(html, /サイトメニュー/);
   assert.match(html, /更新情報/);
   assert.match(html, /Help/);
