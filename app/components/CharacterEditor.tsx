@@ -56,6 +56,6 @@ export default function CharacterEditor({ character, slot, onChange, onGenerate,
     </fieldset>
     <button className="generate-button" type="button" disabled={!ready} onClick={onGenerate}>✧ この設定で生成する <span className="button-arrow">→</span></button>
     <button className="secondary-button library-save" type="button" disabled={!ready} onClick={onSave}>＋ このキャラを保存</button>
-    <p className="privacy-note">設定と保存キャラは、このブラウザに保存します</p>
+    <p className="privacy-note" hidden>設定と保存キャラは、このブラウザに保存します</p>
   </div>;
 }

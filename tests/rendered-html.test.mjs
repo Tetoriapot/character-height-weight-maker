@@ -51,6 +51,7 @@ test("server-renders the character maker", async () => {
   assert.match(html, /Help/);
   assert.match(html, /ライトモード/);
   assert.match(html, /ダークモード/);
+  assert.match(html, /<p class="privacy-note"\s+hidden\b/);
   assert.match(html, /保存したキャラ/);
   assert.match(html, /比較URLをコピー/);
   assert.match(html, /結果をPNGで保存/);
