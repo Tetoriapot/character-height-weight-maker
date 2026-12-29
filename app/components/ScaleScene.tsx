@@ -153,15 +153,15 @@ function HeightGrid({ baseY, pixelsPerCm, marks = [50, 100, 150, 200], width = 8
   </>;
 }
 
-function BodyGuides({ character, index, cx, reach, baseY, pixelsPerCm, labels = true }: {
-  character: Character; index: number; cx: number; reach: number; baseY: number; pixelsPerCm: number; labels?: boolean;
+function BodyGuides({ character, index, cx, pointX = cx, reach, baseY, pixelsPerCm, labels = true }: {
+  character: Character; index: number; cx: number; pointX?: number; reach: number; baseY: number; pixelsPerCm: number; labels?: boolean;
 }) {
   return <g className={`body-guides guides-${index}`}>
     {landmarks(character).map((point) => {
       const y = baseY - character.height * point.ratio * pixelsPerCm;
       return <g key={point.id}>
         <line x1={cx - reach} x2={cx + reach} y1={y} y2={y} />
-        <circle cx={cx} cy={y} r="2.6" />
+        <circle cx={pointX} cy={y} r="2.6" />
         {labels && <text x={cx + reach + 5} y={y + 4}>{point.label}</text>}
       </g>;
     })}
@@ -175,21 +175,27 @@ function OverlayScene({ characters, showGuides, frontSlot, description }: GroupP
 }) {
   const baseY = 430;
   const pixelsPerCm = 1.65;
-  const front = characters[frontSlot];
-  const figures = characters.map((c, i) => ({ c, i, top: baseY - c.height * pixelsPerCm }));
+  // Keep short figures overlapping and reserve space on both sides for the labels.
+  const shortest = Math.min(...characters.map(c => c.height)) * pixelsPerCm;
+  const step = Math.min(shortest * 0.12, 32, 92 / (characters.length - 1));
+  const figures = characters.map((c, i) => ({
+    c, i, cx: 400 + (i - (characters.length - 1) / 2) * step, top: baseY - c.height * pixelsPerCm,
+  }));
+  const front = figures[frontSlot];
   const ranked = [...figures].sort((a, b) => a.top - b.top);
-  const layers = [...ranked.filter(f => f.i !== frontSlot), figures[frontSlot]];
-  // Alternate sides in height order. Reserve space for later labels even for identical heights.
+  const layers = [...ranked.filter(f => f.i !== frontSlot), front];
+  // Route each label to the nearer side and leave room for ties on that side.
+  const remaining = [Math.ceil(figures.length / 2), Math.floor(figures.length / 2)];
   const nextY = [40, 40];
-  const labels = ranked.map(({ c, i, top }, rank) => {
-    const side = rank % 2;
-    const remaining = Math.floor((ranked.length - rank - 1) / 2);
-    const y = Math.min(Math.max(top, nextY[side]), baseY - 34 - remaining * 56);
+  const labels = ranked.map(({ c, i, cx, top }) => {
+    const side = cx <= 400 ? 0 : 1;
+    remaining[side]--;
+    const y = Math.min(Math.max(top, nextY[side]), baseY - 34 - remaining[side] * 56);
     nextY[side] = y + 56;
-    const x = side ? 636 : 164;
+    const x = side ? 654 : 146;
     const direction = side ? -1 : 1;
     return <g key={i} className={`overlay-marker slot-${i}${i === frontSlot ? " foreground" : ""}`}>
-      <path d={`M${x + direction * 80} ${y} L${400 - direction * 68} ${top} H400`} />
+      <path d={`M${x + direction * 80} ${y} L${400 - direction * 92} ${top} H${cx}`} />
       <rect x={x - 80} y={y - 21} width="160" height="42" rx="12" />
       <text x={x} y={y + 8}>{slotLabel(i)}　{c.height}cm</text>
     </g>;
@@ -199,12 +205,12 @@ function OverlayScene({ characters, showGuides, frontSlot, description }: GroupP
     <rect className="scene-background" width="800" height="482" rx="22" />
     <HeightGrid baseY={baseY} pixelsPerCm={pixelsPerCm} />
     {labels}
-    {layers.map(({ c, i }) => <g key={i} className={`group-person slot-${i}${i === frontSlot ? " foreground" : ""}`}
+    {layers.map(({ c, i, cx }) => <g key={i} className={`group-person slot-${i}${i === frontSlot ? " foreground" : ""}`}
       fillOpacity={i === frontSlot ? 0.54 : Math.min(0.32, 1.2 / characters.length)}>
-      <Silhouette x={400} baseY={baseY} pixelHeight={c.height * pixelsPerCm} widthScale={profileFor(c).width} bodyType={c.bodyType} gender={c.gender} />
+      <Silhouette x={cx} baseY={baseY} pixelHeight={c.height * pixelsPerCm} widthScale={profileFor(c).width} bodyType={c.bodyType} gender={c.gender} />
     </g>)}
-    {showGuides && <BodyGuides character={front} index={frontSlot} cx={400} reach={108} baseY={baseY} pixelsPerCm={pixelsPerCm} />}
-    <text className={`front-label slot-${frontSlot}`} x="400" y="464">最前面　{slotLabel(frontSlot)}　{front.height}cm</text>
+    {showGuides && <BodyGuides character={front.c} index={frontSlot} cx={400} pointX={front.cx} reach={142} baseY={baseY} pixelsPerCm={pixelsPerCm} />}
+    <text className={`front-label slot-${frontSlot}`} x="400" y="464">最前面　{slotLabel(frontSlot)}　{front.c.height}cm</text>
   </svg>;
 }
 

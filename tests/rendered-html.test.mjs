@@ -41,7 +41,8 @@ test("server-renders the character maker", async () => {
   assert.equal((html.match(/class="view-controls"/g) ?? []).length, 1);
   assert.doesNotMatch(html, /顔・頭の大きさ|年齢|head-size|age-grid/);
   assert.match(html, /キャラを追加/);
-  const modes = html.match(/<div class="comparison-modes">([\s\S]*?)<span class="save-note"/)?.[1] ?? "";
+  const modes = html.match(/<div class="comparison-modes">([\s\S]*?)<section class="maker-layout"/)?.[1] ?? "";
+  assert.match(modes.replaceAll("<!-- -->", ""), /2人で比べる/);
   assert.match(modes, /比較モード[\s\S]*人で比べる[\s\S]*身近な物と比べる[\s\S]*人物の並べ方[\s\S]*横並び[\s\S]*重ねて表示/);
   assert.equal((modes.match(/<button /g) ?? []).length, 4);
   assert.equal((html.match(/aria-label="人物の並べ方"/g) ?? []).length, 1);
@@ -174,7 +175,7 @@ test("3–12 figures use one floor and scale with optional guides and correct he
   }
 });
 
-test("overlays align all feet and centres, separate tied labels and draw the selected character last", async () => {
+test("overlays stagger figures on one floor and keep labels and guides attached to their subjects", async () => {
   const { GroupScene } = await loadComponent("ScaleScene", {
     "./MannequinSilhouette": await loadSilhouette(),
     "./objectOutlines": { objectOutlines },
@@ -184,18 +185,28 @@ test("overlays align all feet and centres, separate tied labels and draw the sel
       const characters = Array.from({ length: n }, (_, i) => ({
         ...character.newCharacter(), height: height ?? (i % 2 ? 230 : 100),
       }));
-      const frontSlot = Math.floor(n / 2);
+      const frontSlot = height === 100 ? 0 : n - 1;
       const html = renderToStaticMarkup(createElement(GroupScene, { characters, showGuides: true, frontSlot }));
       assert.doesNotMatch(html, /NaN|Infinity|undefined/);
       const floor = Number(html.match(/class="ground-line"[^>]+y1="([\d.]+)"/)[1]);
       const figures = [...html.matchAll(/class="group-person slot-(\d+)[^"]*"[^>]*><g [^>]*transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/g)];
       assert.equal(new Set(figures.map(f => f[1])).size, n);
       assert.equal(Number(figures.at(-1)[1]), frontSlot);
+      const centers = [];
       for (const [, slot, x, y, scale] of figures) {
-        assert.equal(x, figures[0][2]);
+        centers[Number(slot)] = Number(x);
         assert.equal(Number(y), floor);
         assert.ok(Math.abs(Number(scale) * 220 - characters[slot].height * 1.65) < 1e-8);
       }
+      assert.equal(centers[0] + centers.at(-1), 800);
+      assert.ok(centers.at(-1) - centers[0] < 100);
+      assert.ok(centers.slice(1).every((x, i) => x > centers[i] && x - centers[i] <= 32));
+      const leaders = [...html.matchAll(/class="overlay-marker slot-(\d+)[^"]*"><path d="[^"]*H([\d.]+)"/g)];
+      assert.equal(leaders.length, n);
+      for (const [, slot, endpoint] of leaders) assert.equal(Number(endpoint), centers[Number(slot)]);
+      const guides = [...html.matchAll(/<circle cx="([\d.]+)"/g)];
+      assert.equal(guides.length, 4);
+      assert.ok(guides.every(g => Number(g[1]) === centers[frontSlot]));
       const labels = [...html.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="160" height="42"/g)];
       assert.equal(labels.length, n);
       labels.forEach(([, x, y], i) => {
