@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import CharacterEditor from "./CharacterEditor";
 import HeaderTools from "./HeaderTools";
 import { ComparisonIcon, GroupScene, ScaleScene } from "./ScaleScene";
@@ -8,6 +8,7 @@ import {
   slotLabel, newCharacter, genders, comparisons, profileFor, weightFor, bmiFor, characterName, landmarks, pairNotes,
   initialState, normalizeState, normalizeCharacter, normalizeLibrary, regenerate, encodeShare, decodeShare,
   STORAGE_KEY, LEGACY_KEY, LIBRARY_KEY, MAX_SAVED, MAX_CHARACTERS,
+  DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING,
   type Character, type MakerState, type SavedCharacter,
 } from "../lib/character";
 
@@ -326,8 +327,18 @@ export default function CharacterMaker() {
               <CharacterSummary character={a} slot={0} state={state} />
               {people && <CharacterSummary character={b} slot={1} state={state} />}
             </div>}
+          {overlay && <div className="overlay-spacing" data-html2canvas-ignore="true">
+            <label htmlFor="overlay-spacing">横のずれ幅</label>
+            <input id="overlay-spacing" className="height-range" type="range" min={0} max={MAX_OVERLAY_SPACING}
+              value={state.overlaySpacing} aria-valuetext={`${state.overlaySpacing}%`}
+              style={{ "--range-progress": `${100 * state.overlaySpacing / MAX_OVERLAY_SPACING}%` } as CSSProperties}
+              onChange={e => change({ ...state, overlaySpacing: e.currentTarget.valueAsNumber })} />
+            <output htmlFor="overlay-spacing">{state.overlaySpacing}%</output>
+            <button type="button" disabled={state.overlaySpacing === DEFAULT_OVERLAY_SPACING}
+              onClick={() => change({ ...state, overlaySpacing: DEFAULT_OVERLAY_SPACING })}>標準に戻す</button>
+          </div>}
           {group || overlay
-            ? <GroupScene characters={characters} showGuides={state.showGuides} frontSlot={overlay ? state.frontSlot : undefined} />
+            ? <GroupScene characters={characters} showGuides={state.showGuides} frontSlot={overlay ? state.frontSlot : undefined} overlaySpacing={state.overlaySpacing} />
             : <ScaleScene character={a} partner={people ? b : undefined} comparison={comparison} showGuides={state.showGuides} />}
           {group && <GroupSummary state={state} />}
           {state.showGuides && <GuideTable characters={people ? characters : [a]} />}

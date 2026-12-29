@@ -31,7 +31,7 @@ test("groups retain slot order, settings, guide visibility and exact weights", (
     const characters = Array.from({ length: count }, (_, i) => ({
       ...newCharacter(), height: 100 + Math.round(i * 130 / (count - 1)), name: "葵".repeat(39) + i.toString(16), lockedWeight: 61.5 + i,
     }));
-    const state = { ...initialState(), characters, showGuides: true, overlay: true, frontSlot: count - 1 };
+    const state = { ...initialState(), characters, showGuides: true, overlay: true, frontSlot: count - 1, overlaySpacing: count * 13 };
     assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))), state);
     const hash = "#c=" + encodeShare(state);
     assert.ok(hash.length < 6000);
@@ -39,6 +39,7 @@ test("groups retain slot order, settings, guide visibility and exact weights", (
     assert.equal(characterName(newCharacter(), count - 1), "キャラクター" + "ABCDEFGHIJKL"[count - 1]);
     assert.equal(decodeShare(hash).frontSlot, count - 1);
     assert.equal(decodeShare(hash).overlay, true);
+    assert.equal(decodeShare(hash).overlaySpacing, state.overlaySpacing);
     state.showWeight = false;
     state.showBmi = false;
     const hidden = sharePayload(state);
@@ -47,7 +48,22 @@ test("groups retain slot order, settings, guide visibility and exact weights", (
     state.mode = "object";
     assert.deepEqual(sharePayload(state).characters, hidden.characters.slice(0, 1));
     assert.ok(!("frontSlot" in sharePayload(state)) && !("overlay" in sharePayload(state)));
+    assert.ok(!("overlaySpacing" in sharePayload(state)));
     assert.deepEqual(normalizeState(state).characters, characters);
+  }
+});
+
+test("spacing defaults to the previous offset, validates saved values and only travels with overlays", () => {
+  assert.equal(initialState().overlaySpacing, 100);
+  assert.ok(!("overlaySpacing" in sharePayload({ ...initialState(), overlaySpacing: 143 })));
+  const state = { ...initialState(), overlay: true };
+  const legacy = sharePayload(state);
+  delete legacy.overlaySpacing;
+  assert.equal(decodeShare("#c=" + Buffer.from(JSON.stringify(legacy)).toString("base64url")).overlaySpacing, 100);
+  for (const [input, expected] of [[0, 0], [200, 200], [-1, 0], [900, 200], [52.8, 53], ["50", 100], [null, 100], [NaN, 100]]) {
+    const draft = { ...state, overlaySpacing: input };
+    assert.equal(normalizeState(draft).overlaySpacing, expected);
+    assert.equal(decodeShare("#c=" + encodeShare(draft)).overlaySpacing, expected);
   }
 });
 

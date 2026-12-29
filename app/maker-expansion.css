@@ -165,6 +165,13 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .group-range strong { font-size: 21px; color: var(--accent-ink); }
 .group-scene .scale-scene { min-width: 0; }
 .group-scene .scale-scene * { transition-property: none; }
+.overlay-spacing { display: grid; grid-template-columns: auto minmax(0, 1fr) 46px auto; align-items: center; gap: 4px 14px; font-size: 13px; font-weight: 700; }
+.result-topline + .overlay-spacing { margin-top: 16px; }
+.overlay-spacing input { min-width: 0; height: 36px; margin: 0; background-size: 100% 6px; background-repeat: no-repeat; background-position: center; }
+.overlay-spacing output { color: var(--accent-ink); text-align: right; font-variant-numeric: tabular-nums; font-size: 15px; }
+.overlay-spacing button { padding: 6px 10px; min-height: 36px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--card-bg); color: var(--text); font-size: 12px; cursor: pointer; }
+.overlay-spacing button:enabled:hover { color: var(--accent-ink); border-color: var(--accent); }
+.overlay-spacing button:enabled:active { background: var(--surface-blue); }
 .front-select { display: flex; gap: 10px; align-items: center; font-size: 13px; font-weight: 700; flex: 1 1 180px; min-width: 0; white-space: nowrap; }
 .front-select select { min-width: 0; max-width: 230px; flex: 1; padding: 8px; min-height: 40px; text-overflow: ellipsis; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card-bg); color: var(--text); cursor: pointer; }
 .lineup-scroll { overflow-x: auto; scrollbar-width: thin; border-radius: 12px; }
@@ -234,6 +241,9 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
   .name-field input { font-size: 16px; }
 }
 @media (max-width: 560px) {
+  .overlay-spacing { grid-template-columns: auto 1fr auto; column-gap: 10px; }
+  .overlay-spacing input { grid-column: 1 / -1; grid-row: 2; }
+  .overlay-spacing output { text-align: left; }
   .group-summary thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .group-summary tbody, .group-summary tr { display: flex; flex-wrap: wrap; }
   .group-summary tr { width: 100%; padding: 10px 0; border-bottom: 1px solid var(--line); }

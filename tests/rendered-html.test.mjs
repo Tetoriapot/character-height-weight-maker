@@ -184,12 +184,12 @@ test("overlays stagger figures on one floor and keep labels and guides attached 
     "./objectOutlines": { objectOutlines },
   });
   for (let n = 2; n <= character.MAX_CHARACTERS; n++) {
-    for (const height of [100, 230, null]) {
+    for (const [height, overlaySpacing] of [[100], [230], [null], [100, 0], [230, 0], [null, 41], [230, 200], [null, 200]]) {
       const characters = Array.from({ length: n }, (_, i) => ({
         ...character.newCharacter(), height: height ?? (i % 2 ? 230 : 100),
       }));
       const frontSlot = height === 100 ? 0 : n - 1;
-      const html = renderToStaticMarkup(createElement(GroupScene, { characters, showGuides: true, frontSlot }));
+      const html = renderToStaticMarkup(createElement(GroupScene, { characters, showGuides: true, frontSlot, overlaySpacing }));
       assert.doesNotMatch(html, /NaN|Infinity|undefined/);
       const floor = Number(html.match(/class="ground-line"[^>]+y1="([\d.]+)"/)[1]);
       const figures = [...html.matchAll(/class="group-person slot-(\d+)[^"]*"[^>]*><g [^>]*transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/g)];
@@ -202,8 +202,9 @@ test("overlays stagger figures on one floor and keep labels and guides attached 
         assert.ok(Math.abs(Number(scale) * 220 - characters[slot].height * 1.65) < 1e-8);
       }
       assert.equal(centers[0] + centers.at(-1), 800);
-      assert.ok(centers.at(-1) - centers[0] < 100);
-      assert.ok(centers.slice(1).every((x, i) => x > centers[i] && x - centers[i] <= 32));
+      const standard = Math.min((height ?? 100) * 1.65 * 0.12, 32, 92 / (n - 1));
+      const expected = standard * (overlaySpacing ?? 100) / 100;
+      assert.ok(centers.slice(1).every((x, i) => Math.abs(x - centers[i] - expected) < 1e-8));
       const leaders = [...html.matchAll(/class="overlay-marker slot-(\d+)[^"]*"><path d="[^"]*H([\d.]+)"/g)];
       assert.equal(leaders.length, n);
       for (const [, slot, endpoint] of leaders) assert.equal(Number(endpoint), centers[Number(slot)]);
@@ -212,6 +213,7 @@ test("overlays stagger figures on one floor and keep labels and guides attached 
       assert.ok(guides.every(g => Number(g[1]) === centers[frontSlot]));
       const labels = [...html.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="160" height="42"/g)];
       assert.equal(labels.length, n);
+      assert.equal(labels.filter(([, x]) => Number(x) < 400).length, Math.ceil(n / 2));
       labels.forEach(([, x, y], i) => {
         assert.ok(Number(y) >= 0 && Number(y) + 42 < floor);
         assert.ok(labels.slice(0, i).every(other => other[1] !== x || Math.abs(other[2] - y) >= 42));

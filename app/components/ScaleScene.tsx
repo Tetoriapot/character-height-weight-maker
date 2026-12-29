@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { characterName, landmarks, profileFor, slotLabel, type Character } from "../lib/character";
+import { characterName, landmarks, profileFor, slotLabel, DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING, type Character } from "../lib/character";
 import Silhouette from "./MannequinSilhouette";
 import { objectOutlines } from "./objectOutlines";
 
@@ -170,51 +170,60 @@ function BodyGuides({ character, index, cx, pointX = cx, reach, baseY, pixelsPer
 
 type GroupProps = { characters: Character[]; showGuides: boolean };
 
-function OverlayScene({ characters, showGuides, frontSlot, description }: GroupProps & {
-  frontSlot: number; description: string;
+function OverlayScene({ characters, showGuides, frontSlot, description, overlaySpacing }: GroupProps & {
+  frontSlot: number; description: string; overlaySpacing: number;
 }) {
   const baseY = 430;
   const pixelsPerCm = 1.65;
-  // Keep short figures overlapping and reserve space on both sides for the labels.
+  const gaps = characters.length - 1;
   const shortest = Math.min(...characters.map(c => c.height)) * pixelsPerCm;
-  const step = Math.min(shortest * 0.12, 32, 92 / (characters.length - 1));
+  const maxStandardSpan = Math.min(32 * gaps, 92);
+  const standardStep = Math.min(shortest * 0.12, maxStandardSpan / gaps);
+  const step = standardStep * (overlaySpacing / 100);
+  // Reserve space for the widest setting so moving the slider never rescales the figures.
+  const pad = Math.max(0, (maxStandardSpan * MAX_OVERLAY_SPACING / 100 - 92) / 2);
+  const width = 800 + 2 * pad;
   const figures = characters.map((c, i) => ({
     c, i, cx: 400 + (i - (characters.length - 1) / 2) * step, top: baseY - c.height * pixelsPerCm,
   }));
   const front = figures[frontSlot];
   const ranked = [...figures].sort((a, b) => a.top - b.top);
   const layers = [...ranked.filter(f => f.i !== frontSlot), front];
-  // Route each label to the nearer side and leave room for ties on that side.
+  // Split by slot, even when all figures have the same x at zero spacing.
   const remaining = [Math.ceil(figures.length / 2), Math.floor(figures.length / 2)];
   const nextY = [40, 40];
   const labels = ranked.map(({ c, i, cx, top }) => {
-    const side = cx <= 400 ? 0 : 1;
+    const side = i <= gaps / 2 ? 0 : 1;
     remaining[side]--;
     const y = Math.min(Math.max(top, nextY[side]), baseY - 34 - remaining[side] * 56);
     nextY[side] = y + 56;
-    const x = side ? 654 : 146;
+    const x = side ? 654 + pad : 146 - pad;
     const direction = side ? -1 : 1;
     return <g key={i} className={`overlay-marker slot-${i}${i === frontSlot ? " foreground" : ""}`}>
-      <path d={`M${x + direction * 80} ${y} L${400 - direction * 92} ${top} H${cx}`} />
+      <path d={`M${x + direction * 80} ${y} L${400 - direction * (92 + pad)} ${top} H${cx}`} />
       <rect x={x - 80} y={y - 21} width="160" height="42" rx="12" />
       <text x={x} y={y + 8}>{slotLabel(i)}　{c.height}cm</text>
     </g>;
   });
-  return <svg className="scale-scene overlay-scene" viewBox="0 0 800 482" role="img"
+  return <svg className="scale-scene overlay-scene" viewBox={`${-pad} 0 ${width} 482`} role="img"
     aria-label={`重ねて表示　最前面は${slotLabel(frontSlot)}　${description}`}>
-    <rect className="scene-background" width="800" height="482" rx="22" />
-    <HeightGrid baseY={baseY} pixelsPerCm={pixelsPerCm} />
+    <g transform={`translate(${-pad} 0)`}>
+      <rect className="scene-background" width={width} height="482" rx="22" />
+      <HeightGrid baseY={baseY} pixelsPerCm={pixelsPerCm} width={width} />
+    </g>
     {labels}
     {layers.map(({ c, i, cx }) => <g key={i} className={`group-person slot-${i}${i === frontSlot ? " foreground" : ""}`}
       fillOpacity={i === frontSlot ? 0.54 : Math.min(0.32, 1.2 / characters.length)}>
       <Silhouette x={cx} baseY={baseY} pixelHeight={c.height * pixelsPerCm} widthScale={profileFor(c).width} bodyType={c.bodyType} gender={c.gender} />
     </g>)}
-    {showGuides && <BodyGuides character={front.c} index={frontSlot} cx={400} pointX={front.cx} reach={142} baseY={baseY} pixelsPerCm={pixelsPerCm} />}
+    {showGuides && <BodyGuides character={front.c} index={frontSlot} cx={400} pointX={front.cx} reach={142 + pad} baseY={baseY} pixelsPerCm={pixelsPerCm} />}
     <text className={`front-label slot-${frontSlot}`} x="400" y="464">最前面　{slotLabel(frontSlot)}　{front.c.height}cm</text>
   </svg>;
 }
 
-export function GroupScene({ characters, showGuides, frontSlot }: GroupProps & { frontSlot?: number }) {
+export function GroupScene({ characters, showGuides, frontSlot, overlaySpacing = DEFAULT_OVERLAY_SPACING }: GroupProps & {
+  frontSlot?: number; overlaySpacing?: number;
+}) {
   const heights = characters.map((c) => c.height);
   const tallest = Math.max(...heights);
   const range = tallest - Math.min(...heights);
@@ -222,7 +231,7 @@ export function GroupScene({ characters, showGuides, frontSlot }: GroupProps & {
   return <div className="group-scene">
     <div className="group-range">最大の身長差 <strong>{range}cm</strong></div>
     {frontSlot !== undefined
-      ? <OverlayScene characters={characters} frontSlot={frontSlot} description={description} showGuides={showGuides} />
+      ? <OverlayScene characters={characters} frontSlot={frontSlot} description={description} showGuides={showGuides} overlaySpacing={overlaySpacing} />
       : <LineupScene characters={characters} tallest={tallest} description={description} showGuides={showGuides} />}
   </div>;
 }
