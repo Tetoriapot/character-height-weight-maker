@@ -41,6 +41,8 @@ test("server-renders the character maker", async () => {
   assert.equal((html.match(/class="view-controls"/g) ?? []).length, 1);
   assert.doesNotMatch(html, /顔・頭の大きさ|年齢|head-size|age-grid/);
   assert.match(html, /キャラを追加/);
+  assert.match(html, /横並び/);
+  assert.match(html, /重ねて表示/);
   assert.match(html, /サイトメニュー/);
   assert.match(html, /更新情報/);
   assert.match(html, /Help/);
@@ -140,7 +142,7 @@ test("character silhouettes keep hair and shoes on the height marks for every pr
   }
 });
 
-test("3–6 figures use one floor and scale with optional guides and correct height range", async () => {
+test("3–12 figures use one floor and scale with optional guides and correct height range", async () => {
   const { GroupScene } = await loadComponent("ScaleScene", {
     "./MannequinSilhouette": await loadSilhouette(),
     "./objectOutlines": { objectOutlines },
@@ -166,6 +168,40 @@ test("3–6 figures use one floor and scale with optional guides and correct hei
         assert.ok(Math.abs(Number(s) - characters[i].height * scale) < 1e-8);
         if (i) assert.ok(Number(x) - Number(figures[i-1][1]) > 2 * 61 * Math.max(Number(s), Number(figures[i-1][3])));
       }
+    }
+  }
+});
+
+test("overlays align all feet and centres, separate tied labels and draw the selected character last", async () => {
+  const { GroupScene } = await loadComponent("ScaleScene", {
+    "./MannequinSilhouette": await loadSilhouette(),
+    "./objectOutlines": { objectOutlines },
+  });
+  for (let n = 2; n <= character.MAX_CHARACTERS; n++) {
+    for (const height of [100, 230, null]) {
+      const characters = Array.from({ length: n }, (_, i) => ({
+        ...character.newCharacter(), height: height ?? (i % 2 ? 230 : 100),
+      }));
+      const frontSlot = Math.floor(n / 2);
+      const html = renderToStaticMarkup(createElement(GroupScene, { characters, showGuides: true, frontSlot }));
+      assert.doesNotMatch(html, /NaN|Infinity|undefined/);
+      const floor = Number(html.match(/class="ground-line"[^>]+y1="([\d.]+)"/)[1]);
+      const figures = [...html.matchAll(/class="group-person slot-(\d+)[^"]*"[^>]*><g [^>]*transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/g)];
+      assert.equal(new Set(figures.map(f => f[1])).size, n);
+      assert.equal(Number(figures.at(-1)[1]), frontSlot);
+      for (const [, slot, x, y, scale] of figures) {
+        assert.equal(x, figures[0][2]);
+        assert.equal(Number(y), floor);
+        assert.ok(Math.abs(Number(scale) * 220 - characters[slot].height * 1.65) < 1e-8);
+      }
+      const labels = [...html.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="160" height="42"/g)];
+      assert.equal(labels.length, n);
+      labels.forEach(([, x, y], i) => {
+        assert.ok(Number(y) >= 0 && Number(y) + 42 < floor);
+        assert.ok(labels.slice(0, i).every(other => other[1] !== x || Math.abs(other[2] - y) >= 42));
+      });
+      assert.ok(html.includes(`body-guides guides-${frontSlot}`));
+      assert.equal((html.match(/class="body-guides/g) ?? []).length, 1);
     }
   }
 });

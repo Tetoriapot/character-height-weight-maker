@@ -44,10 +44,10 @@ function GroupSummary({ state }: { state: MakerState }) {
           <span className={`slot-dot slot-${i}`}>{slotLabel(i)}</span>
           <span>{characterName(c, i)}<small>{genders.find((g) => g.id === c.gender)?.label}・{profileFor(c).label}</small></span>
         </div></th>
-        <td data-label="身長">{c.height}cm</td>
-        <td data-label="Aとの差">{i === 0 ? "基準" : `${delta > 0 ? "+" : ""}${delta}cm`}</td>
-        {state.showWeight && <td data-label="体重">{weightFor(c)}kg</td>}
-        {state.showBmi && <td data-label="BMI">{bmiFor(c).toFixed(1)}</td>}
+        <td><span aria-hidden="true">身長</span>{c.height}cm</td>
+        <td><span aria-hidden="true">Aとの差</span>{i === 0 ? "基準" : `${delta > 0 ? "+" : ""}${delta}cm`}</td>
+        {state.showWeight && <td><span aria-hidden="true">体重</span>{weightFor(c)}kg</td>}
+        {state.showBmi && <td><span aria-hidden="true">BMI</span>{bmiFor(c).toFixed(1)}</td>}
       </tr>;
     })}</tbody>
   </table>;
@@ -55,6 +55,18 @@ function GroupSummary({ state }: { state: MakerState }) {
 
 function GuideTable({ characters }: { characters: Character[] }) {
   const columns = characters.map(landmarks);
+  if (columns.length > 6) {
+    return <div className="guide-table-wrap">
+      <table className="guide-table">
+        <caption>身体位置の目安（床からの高さ・cm）</caption>
+        <thead><tr><th scope="col">キャラ</th>{columns[0].map(point => <th key={point.id} scope="col">{point.label}</th>)}</tr></thead>
+        <tbody>{columns.map((points, i) => <tr key={i}>
+          <th scope="row">{slotLabel(i)}</th>
+          {points.map(point => <td key={point.id}>{point.height.toFixed(1)}</td>)}
+        </tr>)}</tbody>
+      </table>
+    </div>;
+  }
   return <div className="guide-table-wrap">
     <table className="guide-table">
       <caption>身体位置の目安（床からの高さ・cm）</caption>
@@ -84,7 +96,7 @@ function lifeNotes(c: Character) {
 export default function CharacterMaker() {
   const [state, setState] = useState<MakerState>(initialState);
   const [activeSlot, setActiveSlot] = useState(0);
-  const [removed, setRemoved] = useState<{ character: Character; slot: number } | null>(null);
+  const [removed, setRemoved] = useState<{ character: Character; slot: number; wasFront: boolean } | null>(null);
   const [library, setLibrary] = useState<SavedCharacter[]>([]);
   const [undo, setUndo] = useState<{ item: SavedCharacter; index: number } | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -143,6 +155,7 @@ export default function CharacterMaker() {
   const comparison = comparisons.find((entry) => entry.id === state.comparisonId) ?? comparisons[0];
   const people = state.mode === "pair";
   const group = people && characters.length > 2;
+  const overlay = people && state.overlay;
   const notes = !people ? lifeNotes(a) : group ? [] : pairNotes(a, b);
 
   function change(next: MakerState) {
@@ -166,9 +179,10 @@ export default function CharacterMaker() {
   function removeCharacter() {
     if (!group) return;
     const next = characters.filter((_, i) => i !== activeSlot);
-    setRemoved({ character: current, slot: activeSlot });
+    setRemoved({ character: current, slot: activeSlot, wasFront: state.frontSlot === activeSlot });
     setActiveSlot(Math.min(activeSlot, next.length - 1));
-    change({ ...state, characters: next });
+    const frontSlot = state.frontSlot > activeSlot ? state.frontSlot - 1 : Math.min(state.frontSlot, next.length - 1);
+    change({ ...state, characters: next, frontSlot });
   }
   function restoreCharacter() {
     if (!removed || characters.length >= MAX_CHARACTERS) return;
@@ -176,7 +190,8 @@ export default function CharacterMaker() {
     next.splice(removed.slot, 0, removed.character);
     setActiveSlot(removed.slot);
     setRemoved(null);
-    change({ ...state, characters: next });
+    const frontSlot = removed.wasFront ? removed.slot : state.frontSlot + Number(state.frontSlot >= removed.slot);
+    change({ ...state, characters: next, frontSlot });
   }
   function persistLibrary(next: SavedCharacter[], success: string) {
     try {
@@ -285,6 +300,19 @@ export default function CharacterMaker() {
         </section>
       </div>
       <section className="result-column" aria-labelledby="result-heading">
+        {people && <div className="layout-controls">
+          <div className="mode-switch" role="group" aria-label="人物の並べ方">
+            <button type="button" className={!overlay ? "selected" : ""} aria-pressed={!overlay}
+              onClick={() => change({ ...state, overlay: false })}>横並び</button>
+            <button type="button" className={overlay ? "selected" : ""} aria-pressed={overlay}
+              onClick={() => change({ ...state, overlay: true })}>重ねて表示</button>
+          </div>
+          {overlay && <label className="front-select">最前面
+            <select value={state.frontSlot} aria-label="最前面に表示するキャラ" onChange={e => change({ ...state, frontSlot: Number(e.target.value) })}>
+              {characters.map((c, i) => <option key={i} value={i}>{slotLabel(i)}　{c.height}cm{c.name.trim() && `　${c.name.trim()}`}</option>)}
+            </select>
+          </label>}
+        </div>}
         {!people && <div className="object-choices"><div className="comparison-controls"><h3>何と比べる？</h3><label className="comparison-select-wrap"><span className="sr-only">比較対象を選択</span><select value={state.comparisonId} onChange={(e) => change({ ...state, comparisonId: e.target.value })}>
           {Array.from(new Set(comparisons.map((c) => c.group))).map((group) => <optgroup key={group} label={group}>{comparisons.filter((c) => c.group === group).map((c) => <option key={c.id} value={c.id}>{c.label}（{c.height}cm）</option>)}</optgroup>)}
         </select></label></div><div className="quick-comparisons">{["average-man", "average-woman", "door", "vending-machine", "kei-car"].map((id) => {
@@ -292,17 +320,16 @@ export default function CharacterMaker() {
           return <button type="button" key={id} className={id === state.comparisonId ? "selected" : ""} aria-pressed={id === state.comparisonId} onClick={() => change({ ...state, comparisonId: id })}><ComparisonIcon comparison={item} /><span>{item.shortLabel}</span></button>;
         })}</div></div>}
         <div className="result-card" id="character-result" ref={resultRef}>
-          <div className="result-topline"><div className="section-heading compact"><span className="step-number">02</span><div><p>{people ? "SIDE BY SIDE" : "LIFE SIZE"}</p><h2 id="result-heading">{group ? `${characters.length}人の身長比較` : people ? "ふたりの身長比較" : "生成結果"}</h2></div></div><span className="result-badge">CHARACTER DATA</span></div>
-          {group ? <>
-            <GroupScene characters={characters} showGuides={state.showGuides} />
-            <GroupSummary state={state} />
-          </> : <>
+          <div className="result-topline"><div className="section-heading compact"><span className="step-number">02</span><div><p>{overlay ? "OVERLAY" : people ? "SIDE BY SIDE" : "LIFE SIZE"}</p><h2 id="result-heading">{group ? `${characters.length}人の身長比較` : people ? "ふたりの身長比較" : "生成結果"}</h2></div></div><span className="result-badge">CHARACTER DATA</span></div>
+          {!group &&
             <div className={people ? "summary-grid paired" : "summary-grid"}>
               <CharacterSummary character={a} slot={0} state={state} />
               {people && <CharacterSummary character={b} slot={1} state={state} />}
-            </div>
-            <ScaleScene character={a} partner={people ? b : undefined} comparison={comparison} showGuides={state.showGuides} />
-          </>}
+            </div>}
+          {group || overlay
+            ? <GroupScene characters={characters} showGuides={state.showGuides} frontSlot={overlay ? state.frontSlot : undefined} />
+            : <ScaleScene character={a} partner={people ? b : undefined} comparison={comparison} showGuides={state.showGuides} />}
+          {group && <GroupSummary state={state} />}
           {state.showGuides && <GuideTable characters={people ? characters : [a]} />}
           {!group && <div className="insights-section"><div className="insights-heading"><div><p>{people ? "RELATIONSHIP NOTES" : "LIFE-SIZE NOTES"}</p><h3>{people ? "ふたりを描くヒント" : "このキャラは…"}</h3></div><span>サイズ感のメモ</span></div>
             <div className={`insight-grid${people ? " pair-notes" : ""}`}>{notes.map((note, i) => <div className="insight-item" key={i}><span>{String(i + 1).padStart(2, "0")}</span><p>{note}</p></div>)}</div>

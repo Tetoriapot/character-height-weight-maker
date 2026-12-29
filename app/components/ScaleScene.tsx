@@ -138,18 +138,18 @@ export function ComparisonIcon({ comparison }: { comparison: Comparison }) {
   );
 }
 
-function HeightGrid({ baseY, pixelsPerCm, marks = [50, 100, 150, 200] }: {
-  baseY: number; pixelsPerCm: number; marks?: number[];
+function HeightGrid({ baseY, pixelsPerCm, marks = [50, 100, 150, 200], width = 800 }: {
+  baseY: number; pixelsPerCm: number; marks?: number[]; width?: number;
 }) {
   return <>
     {marks.map((mark) => {
       const y = baseY - mark * pixelsPerCm;
       return <g className="height-grid" key={mark}>
-        <line x1="62" y1={y} x2="746" y2={y} />
+        <line x1="62" y1={y} x2={width - 54} y2={y} />
         <text x="42" y={y + 4}>{mark}</text>
       </g>;
     })}
-    <line className="ground-line" x1="48" y1={baseY} x2="752" y2={baseY} />
+    <line className="ground-line" x1="48" y1={baseY} x2={width - 48} y2={baseY} />
   </>;
 }
 
@@ -168,22 +168,72 @@ function BodyGuides({ character, index, cx, reach, baseY, pixelsPerCm, labels = 
   </g>;
 }
 
-export function GroupScene({ characters, showGuides }: { characters: Character[]; showGuides: boolean }) {
+type GroupProps = { characters: Character[]; showGuides: boolean };
+
+function OverlayScene({ characters, showGuides, frontSlot, description }: GroupProps & {
+  frontSlot: number; description: string;
+}) {
+  const baseY = 430;
+  const pixelsPerCm = 1.65;
+  const front = characters[frontSlot];
+  const figures = characters.map((c, i) => ({ c, i, top: baseY - c.height * pixelsPerCm }));
+  const ranked = [...figures].sort((a, b) => a.top - b.top);
+  const layers = [...ranked.filter(f => f.i !== frontSlot), figures[frontSlot]];
+  // Alternate sides in height order. Reserve space for later labels even for identical heights.
+  const nextY = [40, 40];
+  const labels = ranked.map(({ c, i, top }, rank) => {
+    const side = rank % 2;
+    const remaining = Math.floor((ranked.length - rank - 1) / 2);
+    const y = Math.min(Math.max(top, nextY[side]), baseY - 34 - remaining * 56);
+    nextY[side] = y + 56;
+    const x = side ? 636 : 164;
+    const direction = side ? -1 : 1;
+    return <g key={i} className={`overlay-marker slot-${i}${i === frontSlot ? " foreground" : ""}`}>
+      <path d={`M${x + direction * 80} ${y} L${400 - direction * 68} ${top} H400`} />
+      <rect x={x - 80} y={y - 21} width="160" height="42" rx="12" />
+      <text x={x} y={y + 8}>{slotLabel(i)}　{c.height}cm</text>
+    </g>;
+  });
+  return <svg className="scale-scene overlay-scene" viewBox="0 0 800 482" role="img"
+    aria-label={`重ねて表示　最前面は${slotLabel(frontSlot)}　${description}`}>
+    <rect className="scene-background" width="800" height="482" rx="22" />
+    <HeightGrid baseY={baseY} pixelsPerCm={pixelsPerCm} />
+    {labels}
+    {layers.map(({ c, i }) => <g key={i} className={`group-person slot-${i}${i === frontSlot ? " foreground" : ""}`}
+      fillOpacity={i === frontSlot ? 0.54 : Math.min(0.32, 1.2 / characters.length)}>
+      <Silhouette x={400} baseY={baseY} pixelHeight={c.height * pixelsPerCm} widthScale={profileFor(c).width} bodyType={c.bodyType} gender={c.gender} />
+    </g>)}
+    {showGuides && <BodyGuides character={front} index={frontSlot} cx={400} reach={108} baseY={baseY} pixelsPerCm={pixelsPerCm} />}
+    <text className={`front-label slot-${frontSlot}`} x="400" y="464">最前面　{slotLabel(frontSlot)}　{front.height}cm</text>
+  </svg>;
+}
+
+export function GroupScene({ characters, showGuides, frontSlot }: GroupProps & { frontSlot?: number }) {
   const heights = characters.map((c) => c.height);
   const tallest = Math.max(...heights);
   const range = tallest - Math.min(...heights);
-  const column = 700 / characters.length;
+  const description = characters.map((c, i) => `${slotLabel(i)} ${characterName(c, i)} ${c.height}cm`).join("、");
+  return <div className="group-scene">
+    <div className="group-range">最大の身長差 <strong>{range}cm</strong></div>
+    {frontSlot !== undefined
+      ? <OverlayScene characters={characters} frontSlot={frontSlot} description={description} showGuides={showGuides} />
+      : <LineupScene characters={characters} tallest={tallest} description={description} showGuides={showGuides} />}
+  </div>;
+}
+
+function LineupScene({ characters, showGuides, tallest, description }: GroupProps & { tallest: number; description: string }) {
+  const width = Math.max(800, 100 + characters.length * 110);
+  const column = (width - 100) / characters.length;
   // Even the widest coat or skirt fits within 56% of the figure's height.
   // Reserve a gap between neighbours and apply the same scale to everyone.
   const pixelsPerCm = Math.min(1.55, (column - 16) / (0.56 * tallest));
   const baseY = 60 + tallest * pixelsPerCm;
   const marks = [50, 100, 150, 200].filter((height) => height <= tallest);
-  const description = characters.map((c, i) => `${slotLabel(i)} ${characterName(c, i)} ${c.height}cm`).join("、");
-  return <div className="group-scene">
-    <div className="group-range">最大の身長差 <strong>{range}cm</strong></div>
-    <svg className="scale-scene" viewBox={`0 0 800 ${baseY + 58}`} role="img" aria-label={`身長比較　${description}`}>
-      <rect className="scene-background" width="800" height={baseY + 58} rx="22" />
-      <HeightGrid baseY={baseY} pixelsPerCm={pixelsPerCm} marks={marks} />
+  return <div className="lineup-scroll" role="region" aria-label="横並びの比較図" tabIndex={0}>
+    <svg className="scale-scene" style={{ minWidth: characters.length * 58 + 40 }}
+      viewBox={`0 0 ${width} ${baseY + 58}`} role="img" aria-label={`身長比較　${description}`}>
+      <rect className="scene-background" width={width} height={baseY + 58} rx="22" />
+      <HeightGrid baseY={baseY} pixelsPerCm={pixelsPerCm} marks={marks} width={width} />
       {characters.map((c, i) => {
         const x = 60 + column * (i + 0.5);
         const h = c.height * pixelsPerCm;

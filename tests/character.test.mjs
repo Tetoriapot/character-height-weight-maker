@@ -26,16 +26,19 @@ test("legacy characters and shares use standard proportions and keep name, body 
 });
 
 test("groups retain slot order, settings, guide visibility and exact weights", () => {
-  for (let count = 3; count <= MAX_CHARACTERS; count++) {
+  assert.equal(MAX_CHARACTERS, 12);
+  for (let count = 2; count <= MAX_CHARACTERS; count++) {
     const characters = Array.from({ length: count }, (_, i) => ({
-      ...newCharacter(), height: 100 + i * 26, name: "葵".repeat(39) + i, lockedWeight: 61.5 + i,
+      ...newCharacter(), height: 100 + Math.round(i * 130 / (count - 1)), name: "葵".repeat(39) + i.toString(16), lockedWeight: 61.5 + i,
     }));
-    const state = { ...initialState(), characters, showGuides: true };
+    const state = { ...initialState(), characters, showGuides: true, overlay: true, frontSlot: count - 1 };
     assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))), state);
     const hash = "#c=" + encodeShare(state);
     assert.ok(hash.length < 6000);
     assert.deepEqual(sharePayload(decodeShare(hash)), sharePayload(state));
-    assert.equal(characterName(newCharacter(), count - 1), "キャラクター" + "ABCDEF"[count - 1]);
+    assert.equal(characterName(newCharacter(), count - 1), "キャラクター" + "ABCDEFGHIJKL"[count - 1]);
+    assert.equal(decodeShare(hash).frontSlot, count - 1);
+    assert.equal(decodeShare(hash).overlay, true);
     state.showWeight = false;
     state.showBmi = false;
     const hidden = sharePayload(state);
@@ -43,7 +46,18 @@ test("groups retain slot order, settings, guide visibility and exact weights", (
     assert.deepEqual(sharePayload(decodeShare("#c=" + encodeShare(state))), hidden);
     state.mode = "object";
     assert.deepEqual(sharePayload(state).characters, hidden.characters.slice(0, 1));
+    assert.ok(!("frontSlot" in sharePayload(state)) && !("overlay" in sharePayload(state)));
     assert.deepEqual(normalizeState(state).characters, characters);
+  }
+});
+
+test("existing links stay side by side and invalid foreground selections fall back to A", () => {
+  const state = initialState();
+  assert.equal(decodeShare("#c=" + encodeShare(state)).overlay, false);
+  for (const frontSlot of [-1, 1.5, 2, "1", null]) {
+    const restored = normalizeState({ ...state, overlay: true, frontSlot });
+    assert.equal(restored.frontSlot, 0);
+    assert.equal(restored.overlay, true);
   }
 });
 

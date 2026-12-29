@@ -57,11 +57,23 @@
 .slot-3 { --ink: #ac531f; --tint: #ffead9; }
 .slot-4 { --ink: #aa4268; --tint: #fce3ec; }
 .slot-5 { --ink: #4656a2; --tint: #e1e7ff; }
+.slot-6 { --ink: #55761c; --tint: #e7f3cd; }
+.slot-7 { --ink: #a02e2b; --tint: #ffe4df; }
+.slot-8 { --ink: #08738b; --tint: #d1f2f9; }
+.slot-9 { --ink: #876315; --tint: #fff0ca; }
+.slot-10 { --ink: #92348b; --tint: #f9e1f6; }
+.slot-11 { --ink: #40586a; --tint: #e0eaf0; }
 :root[data-theme="dark"] .slot-1 { --ink: var(--partner); }
 :root[data-theme="dark"] .slot-2 { --ink: #69d6bc; --tint: #173f39; }
 :root[data-theme="dark"] .slot-3 { --ink: #ffb37f; --tint: #482d22; }
 :root[data-theme="dark"] .slot-4 { --ink: #ff98bf; --tint: #4a2438; }
 :root[data-theme="dark"] .slot-5 { --ink: #b1bfff; --tint: #282f57; }
+:root[data-theme="dark"] .slot-6 { --ink: #b8da72; --tint: #313f1d; }
+:root[data-theme="dark"] .slot-7 { --ink: #ff9386; --tint: #492424; }
+:root[data-theme="dark"] .slot-8 { --ink: #6cd6f2; --tint: #183f4b; }
+:root[data-theme="dark"] .slot-9 { --ink: #f4cf6e; --tint: #473818; }
+:root[data-theme="dark"] .slot-10 { --ink: #eaa4ed; --tint: #482044; }
+:root[data-theme="dark"] .slot-11 { --ink: #c6d8e4; --tint: #2d4051; }
 .slot-dot { color: var(--ink); background: var(--tint); }
 .name-field { padding-top: 20px; }
 .name-field label { display: block; font-size: 13px; font-weight: 800; margin-bottom: 8px; }
@@ -149,6 +161,25 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .group-range { display: flex; justify-content: center; align-items: baseline; gap: 8px; padding: 12px 0; font-size: 13px; font-weight: 700; }
 .group-range strong { font-size: 21px; color: var(--accent-ink); }
 .group-scene .scale-scene { min-width: 0; }
+.group-scene .scale-scene * { transition-property: none; }
+.layout-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 14px; }
+.layout-controls .mode-switch { padding: 4px; border-radius: 12px; }
+.layout-controls .mode-switch button { min-height: 38px; border-radius: 8px; }
+.layout-controls button:hover { color: var(--accent-ink); }
+.layout-controls button.selected { box-shadow: inset 0 0 0 1px var(--accent); }
+.front-select { display: flex; gap: 10px; align-items: center; font-size: 13px; font-weight: 700; flex: 1 1 180px; min-width: 0; white-space: nowrap; }
+.front-select select { min-width: 0; max-width: 230px; flex: 1; padding: 8px; min-height: 40px; text-overflow: ellipsis; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card-bg); color: var(--text); cursor: pointer; }
+.lineup-scroll { overflow-x: auto; scrollbar-width: thin; border-radius: 12px; }
+.lineup-scroll:focus-visible, .front-select select:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.overlay-scene .group-person { stroke: var(--ink); stroke-width: .85; stroke-linejoin: round; stroke-opacity: .75; }
+.overlay-scene .group-person.foreground { stroke-width: 1.55; stroke-opacity: 1; }
+.overlay-marker path { stroke: var(--ink); stroke-width: 1.6; stroke-opacity: .55; fill: none; }
+.overlay-marker rect { fill: var(--card-bg); stroke: var(--ink); stroke-width: 1.5; }
+.overlay-marker text, .front-label { text-anchor: middle; fill: var(--ink); font-size: 23px; font-weight: 800; }
+.overlay-marker.foreground rect { fill: var(--ink); }
+.overlay-marker.foreground text { fill: var(--card-bg); }
+.overlay-scene .body-guides line { stroke: var(--text-strong); }
+.overlay-scene .body-guides text { fill: var(--text-strong); font-size: 18px; }
 .group-scene .height-grid text { font-size: 16px; text-anchor: end; }
 .group-person { fill: var(--ink); }
 .group-person .figure-label { fill: var(--ink); font-size: 18px; }
@@ -161,6 +192,7 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .group-summary thead th { font-size: 12px; color: var(--muted); background: var(--surface-soft); }
 .group-summary th:first-child { text-align: left; }
 .group-summary td, .group-summary thead th { white-space: nowrap; }
+.group-summary td > span { display: none; }
 .group-summary td:nth-child(2) { font-weight: 800; color: var(--text-strong); }
 .group-name { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .group-name small { display: block; color: var(--muted); font-size: 11px; font-weight: 500; }
@@ -211,7 +243,8 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
   .group-summary th { width: 100%; margin-bottom: 8px; }
   .group-summary td { flex: 1; text-align: center; font-size: 12px; }
   .group-summary td + td { border-left: 1px solid var(--line); }
-  .group-summary td::before { display: block; content: attr(data-label); font-size: 10px; font-weight: 500; color: var(--muted); }
+  .group-summary td > span { display: block; font-size: 10px; font-weight: 500; color: var(--muted); }
+  .overlay-marker text, .front-label { font-size: 27px; }
   .group-person .measurement text { font-size: 23px; }
   .group-person .figure-label { font-size: 20px; }
   .group-summary + .guide-table-wrap { padding: 10px 5px; }

@@ -9,7 +9,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const origin = `${protocol}://${host}`;
   const title = "身長・体重メーカー｜キャラクターの体格を見える化";
-  const description = "最大6人の身長差・目線・肩の位置をSVGで比較。キャラ保存、体重の手動設定、透過PNG、URL共有に対応した創作者向け無料ツール。";
+  const description = "最大12人のシルエットを横に並べたり重ねたりして、身長差・目線・肩の位置を比較。キャラ保存、体重の手動設定、透過PNG、URL共有に対応した創作者向け無料ツール。";
 
   return {
     metadataBase: new URL(origin),

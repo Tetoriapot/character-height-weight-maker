@@ -6,7 +6,7 @@ export const STORAGE_KEY = "character-maker-settings-v2";
 export const LEGACY_KEY = "character-maker-settings-v1";
 export const LIBRARY_KEY = "character-maker-library-v1";
 export const MAX_SAVED = 40;
-export const MAX_CHARACTERS = 6;
+export const MAX_CHARACTERS = 12;
 export const genders = [{ id: "male", label: "男性" }, { id: "female", label: "女性" }, { id: "neutral", label: "中性的" }];
 
 export function slotLabel(slot: number) {
@@ -20,6 +20,7 @@ export type Character = {
 export type MakerState = {
   // Keep the v2 "pair" key for the people view, including larger groups.
   version: 2; characters: Character[]; mode: "pair" | "object";
+  overlay: boolean; frontSlot: number;
   comparisonId: string; showGuides: boolean; showWeight: boolean; showBmi: boolean;
 };
 export type SavedCharacter = { id: string; character: Character; savedAt: string };
@@ -28,7 +29,7 @@ export function newCharacter(second = false): Character {
   return { name: "", height: second ? 158 : 172, gender: "neutral", bodyType: "average", seed: 0.34, weightMode: "auto", manualWeight: second ? 52 : 61, lockedWeight: null };
 }
 export function initialState(): MakerState {
-  return { version: 2, characters: [newCharacter(), newCharacter(true)], mode: "pair", comparisonId: "average-man", showGuides: false, showWeight: true, showBmi: true };
+  return { version: 2, characters: [newCharacter(), newCharacter(true)], mode: "pair", overlay: false, frontSlot: 0, comparisonId: "average-man", showGuides: false, showWeight: true, showBmi: true };
 }
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -67,6 +68,8 @@ export function normalizeState(value: unknown): MakerState {
       ...chars.slice(2, MAX_CHARACTERS).map((entry) => normalizeCharacter(entry)),
     ],
     mode: Array.isArray(v.characters) && v.mode !== "object" ? "pair" : "object",
+    overlay: v.overlay === true,
+    frontSlot: typeof v.frontSlot === "number" && Number.isInteger(v.frontSlot) && v.frontSlot >= 0 && v.frontSlot < Math.min(chars.length, MAX_CHARACTERS) ? v.frontSlot : 0,
     comparisonId: choice(v.comparisonId, comparisons, d.comparisonId),
     showGuides: v.showGuides === true,
     showWeight: v.showWeight !== false,
@@ -147,6 +150,7 @@ export function pairNotes(a: Character, b: Character) {
 export function sharePayload(state: MakerState) {
   return {
     v: 2, mode: state.mode, comparisonId: state.comparisonId, showGuides: state.showGuides,
+    ...(state.mode === "pair" && state.overlay ? { overlay: true, frontSlot: state.frontSlot } : {}),
     showWeight: state.showWeight, showBmi: state.showBmi,
     characters: (state.mode === "pair" ? state.characters : state.characters.slice(0, 1)).map((c) => ({
       name: c.name, height: c.height, gender: c.gender, bodyType: c.bodyType,
