@@ -63,6 +63,7 @@ GitHub Pages版は公開サイトです。URLに含まれる設定はリンク�
 | `app/lib/character.ts` | 計算・検証・旧版移行・共有データ |
 | `app/components/CharacterEditor.tsx` | 1人分の入力UI |
 | `app/components/ScaleScene.tsx` | SVG比較図・身体位置ガイド |
+| `app/components/objectOutlines.ts` | ドア・自販機・軽自動車の比較図と選択アイコンに使う輪郭 |
 | `app/components/MannequinSilhouette.tsx` | 人物のSVG・髪型・頭部サイズ・服の輪郭 |
 | `app/components/HeaderTools.tsx` / `app/data/updates.json` | 右上メニュー・ヘルプ・更新履歴 |
 | `app/components/CharacterMaker.tsx` | 状態・保存一覧・画面構成 |
@@ -87,6 +88,10 @@ PNG保存時は、html2canvasが複製したSVGから画面表示用の寸法を
 
 3人以上の比較、種族、姿勢調整、PDF、作品単位の管理などは未実装です。
 第1段階の使い勝手を確認しながら、比較人数や表現の拡張へ進めます。
+
+## ドア・自販機・軽自動車の輪郭（v0.3.5）
+
+人物と同じ単色のSVGで描き、窓やライトの部分は透明です。比較図では縦横比を保ち、床から上端までの高さを`comparisons.json`の値に合わせます。ドアは200cm、自販機は183cm、軽自動車は165cmです。
 
 ## 人物の輪郭データ（v0.3.4）
 

@@ -3,8 +3,10 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
 import ts from "typescript";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as character from "../app/lib/character.ts";
+import { objectOutlines } from "../app/components/objectOutlines.ts";
 import silhouettes from "../app/data/silhouettes.json" with { type: "json" };
 
 async function render() {
@@ -43,18 +45,51 @@ test("server-renders the character maker", async () => {
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/);
 });
 
-async function loadSilhouette() {
-  const url = new URL("../app/components/MannequinSilhouette.tsx", import.meta.url);
+async function loadComponent(name, imports = {}) {
+  const url = new URL(`../app/components/${name}.tsx`, import.meta.url);
   const source = await readFile(url, "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   });
   const require = createRequire(url);
   const componentModule = { exports: {} };
-  const resolve = (id) => id === "../lib/character" ? character : require(id);
+  const resolve = (id) => id === "../lib/character" ? character : imports[id] ?? require(id);
   new Function("require", "module", "exports", outputText)(resolve, componentModule, componentModule.exports);
-  return componentModule.exports.default;
+  return componentModule.exports;
 }
+
+async function loadSilhouette() {
+  return (await loadComponent("MannequinSilhouette")).default;
+}
+
+test("door, vending machine and kei car share one proportional outline between the scene and icon", async () => {
+  const { ScaleScene, ComparisonIcon } = await loadComponent("ScaleScene", {
+    "./MannequinSilhouette": await loadSilhouette(),
+    "./objectOutlines": { objectOutlines },
+  });
+  for (const [id, height] of [["door", 200], ["vending-machine", 183], ["kei-car", 165]]) {
+    const comparison = character.comparisons.find(c => c.id === id);
+    assert.equal(comparison.height, height);
+    const outline = objectOutlines[comparison.kind];
+    const scene = renderToStaticMarkup(createElement(ScaleScene, { character: character.newCharacter(), comparison }));
+    const icon = renderToStaticMarkup(createElement(ComparisonIcon, { comparison }));
+    const shape = scene.match(/class="comparison-object">([\s\S]+?)<\/g>/)[1];
+    for (const svg of [shape, icon]) {
+      assert.equal(svg.match(/ d="([^"]+)"/)[1], outline.path);
+      assert.match(svg, /fill-rule="evenodd"/);
+      assert.doesNotMatch(svg, /\sfill="|NaN|Infinity/);
+    }
+    const [, x, top, scale] = shape.match(/translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/).map(Number);
+    const measurement = scene.split('class="measurement comparison-measurement"')[1].split("</g>")[0];
+    const shift = Number(measurement.match(/translate\(([\d.]+) /)[1]);
+    const lineTop = Number(measurement.match(/y1="([\d.]+)"/)[1]);
+    const floor = Number(measurement.match(/y2="([\d.]+)"/)[1]);
+    const labelX = Number(measurement.match(/<rect x="([\d.]+)"/)[1]);
+    assert.equal(top, lineTop);
+    assert.equal(top + outline.height * scale, floor);
+    assert.ok(x + outline.width * scale < labelX + shift);
+  }
+});
 
 test("all three silhouettes match their supplied contours at standard settings", async () => {
   const Silhouette = await loadSilhouette();

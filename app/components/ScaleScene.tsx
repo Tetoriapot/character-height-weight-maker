@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { characterName, landmarks, profileFor, type Character } from "../lib/character";
 import Silhouette from "./MannequinSilhouette";
+import { objectOutlines } from "./objectOutlines";
 
 export type Comparison = {
   id: string;
@@ -20,14 +21,11 @@ type ObjectShapeProps = {
 };
 
 const objectWidths: Record<string, number> = {
-  door: 118,
   doorKnob: 92,
-  vending: 116,
   traffic: 72,
   shelf: 126,
   desk: 170,
   chair: 108,
-  keiCar: 218,
   car: 225,
   sofa: 190,
   fridge: 116,
@@ -35,39 +33,26 @@ const objectWidths: Record<string, number> = {
 };
 
 function ObjectShape({ kind, x, baseY, pixelHeight, className }: ObjectShapeProps) {
+  const outline = objectOutlines[kind];
+  if (outline) {
+    const scale = pixelHeight / outline.height;
+    return (
+      <path className={className ?? "object-fill"} aria-hidden="true" fillRule="evenodd"
+        transform={`translate(${x - outline.width * scale / 2} ${baseY - pixelHeight}) scale(${scale})`}
+        d={outline.path} />
+    );
+  }
   const width = className === "mini-object" ? 38 : (objectWidths[kind] ?? 120);
   const common = { className, "aria-hidden": true };
   const frame = { x: x - width / 2, y: baseY - pixelHeight, width, height: pixelHeight };
 
   return (
     <svg {...common} {...frame} viewBox="0 0 100 100" preserveAspectRatio="none">
-      {kind === "door" && (
-        <>
-          <rect className="object-fill" x="13" y="2" width="74" height="98" rx="3" />
-          <rect className="object-detail" x="21" y="8" width="58" height="86" rx="2" />
-          <circle className="object-accent" cx="69" cy="52" r="3.5" />
-        </>
-      )}
       {kind === "doorKnob" && (
         <>
           <rect className="object-line" x="49" y="3" width="3" height="97" rx="1.5" />
           <circle className="object-fill" cx="50" cy="7" r="10" />
           <rect className="object-accent" x="49" y="5" width="30" height="5" rx="2.5" />
-        </>
-      )}
-      {kind === "vending" && (
-        <>
-          <rect className="object-fill" x="8" y="2" width="84" height="98" rx="5" />
-          <rect className="object-detail" x="16" y="10" width="68" height="34" rx="3" />
-          {[0, 1, 2].map((row) => (
-            <g key={row}>
-              {[0, 1, 2, 3].map((col) => (
-                <rect className="object-can" key={col} x={20 + col * 15} y={15 + row * 9} width="8" height="5" rx="2" />
-              ))}
-            </g>
-          ))}
-          <rect className="object-accent" x="62" y="53" width="18" height="12" rx="2" />
-          <rect className="object-dark" x="22" y="78" width="56" height="11" rx="2" />
         </>
       )}
       {kind === "traffic" && (
@@ -98,10 +83,10 @@ function ObjectShape({ kind, x, baseY, pixelHeight, className }: ObjectShapeProp
           <path className="object-line" d="M23 61 L16 100 M77 61 L84 100" />
         </>
       )}
-      {(kind === "keiCar" || kind === "car") && (
+      {kind === "car" && (
         <>
-          <path className="object-fill" d={kind === "keiCar" ? "M7 46 Q12 20 31 13 L72 13 Q88 23 94 48 L97 78 Q92 87 80 87 L18 87 Q5 84 4 73 Z" : "M3 55 Q8 37 25 31 L43 14 L72 16 L88 37 Q96 45 98 63 L94 81 L7 81 Z"} />
-          <path className="object-window" d={kind === "keiCar" ? "M25 25 L44 20 L68 20 Q77 26 82 43 L20 43 Z" : "M31 34 L47 20 L69 21 L81 38 Z"} />
+          <path className="object-fill" d="M3 55 Q8 37 25 31 L43 14 L72 16 L88 37 Q96 45 98 63 L94 81 L7 81 Z" />
+          <path className="object-window" d="M31 34 L47 20 L69 21 L81 38 Z" />
           <circle className="object-dark" cx="24" cy="82" r="12" />
           <circle className="object-dark" cx="78" cy="82" r="12" />
           <circle className="object-wheel" cx="24" cy="82" r="5" />
@@ -168,6 +153,11 @@ export function ScaleScene({
   const characterHeight = height * pixelsPerCm;
   const referenceHeight = partner?.height ?? comparison.height;
   const comparisonHeight = referenceHeight * pixelsPerCm;
+  const outline = !partner && objectOutlines[comparison.kind];
+  // Split any extra width between the object and its label, leaving a 16-unit gap.
+  const halfWidth = outline ? comparisonHeight * outline.width / outline.height / 2 : 0;
+  const offset = Math.max(0, halfWidth + 16 - (666 - 566)) / 2;
+  const referenceX = 566 - offset;
   // The flared skirt and coat can reach a quarter of the figure height
   // on either side. Move the guides and labels together on tall figures.
   const extraRoom = (c: Character) => c.gender === "neutral" ? 0 : Math.max(0, c.height * pixelsPerCm / 4 - 74);
@@ -225,7 +215,7 @@ export function ScaleScene({
           </g>
         ) : (
           <g className="comparison-object">
-            <ObjectShape kind={comparison.kind} x={566} baseY={baseY} pixelHeight={comparisonHeight} />
+            <ObjectShape kind={comparison.kind} x={referenceX} baseY={baseY} pixelHeight={comparisonHeight} />
           </g>
         )}
 
@@ -236,7 +226,7 @@ export function ScaleScene({
           <rect x="101" y={baseY - characterHeight / 2 - 17} width="86" height="34" rx="17" />
           <text x="144" y={baseY - characterHeight / 2 + 5}>{height}cm</text>
         </g>
-        <g className="measurement comparison-measurement" transform={`translate(${partner ? extraRoom(partner) : 0} 0)`}>
+        <g className="measurement comparison-measurement" transform={`translate(${partner ? extraRoom(partner) : offset} 0)`}>
           <line x1="705" y1={baseY - comparisonHeight} x2="705" y2={baseY} />
           <line x1="697" y1={baseY - comparisonHeight} x2="713" y2={baseY - comparisonHeight} />
           <line x1="697" y1={baseY} x2="713" y2={baseY} />
@@ -258,7 +248,7 @@ export function ScaleScene({
           </g>
         ))}
         <text className="figure-label character-label" x="270" y="449">{firstName.length > 14 ? `${firstName.slice(0, 13)}…` : firstName}</text>
-        <text className="figure-label" x="566" y="449">{secondName.length > 14 ? `${secondName.slice(0, 13)}…` : secondName}</text>
+        <text className="figure-label" x={referenceX} y="449">{secondName.length > 14 ? `${secondName.slice(0, 13)}…` : secondName}</text>
       </svg>
       <div className="scene-difference" aria-label={`比較結果：${relativeText}`}>
         <span>{partner ? "A × B" : comparison.shortLabel}</span>

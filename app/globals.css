@@ -899,7 +899,6 @@ input:focus-visible {
 }
 
 .object-accent,
-.object-can,
 .object-accent-soft {
   fill: var(--accent);
 }
