@@ -165,8 +165,26 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .group-range strong { font-size: 21px; color: var(--accent-ink); }
 .group-scene .scale-scene { min-width: 0; }
 .group-scene .scale-scene * { transition-property: none; }
-.overlay-controls { display: grid; gap: 8px; }
+.overlay-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .result-topline + .overlay-controls { margin-top: 16px; }
+.transparency-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+.transparency-mode .mode-switch { flex: none; padding: 3px; border-radius: 12px; }
+.transparency-mode .mode-switch button { padding-inline: 12px; min-height: 34px; border-radius: 8px; font-size: 12px; }
+.individual-sliders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px;
+  margin: -6px;
+  /* Five single-line rows, including the focus ring around the outer controls. */
+  max-height: calc(5 * 36px + 4 * 8px + 12px);
+  overflow-y: auto;
+  scroll-snap-type: y proximity;
+  scroll-padding-block: 6px;
+}
+.individual-sliders .overlay-slider { scroll-snap-align: start; }
+.overlay-slider label { min-width: 0; display: flex; align-items: center; gap: 7px; }
+.slider-caption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .overlay-slider { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 46px auto; align-items: center; gap: 4px 14px; font-size: 13px; font-weight: 700; }
 .overlay-slider input { min-width: 0; height: 36px; margin: 0; background-size: 100% 6px; background-repeat: no-repeat; background-position: center; }
 .overlay-slider output { color: var(--accent-ink); text-align: right; font-variant-numeric: tabular-nums; font-size: 15px; }
@@ -242,6 +260,7 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
   .name-field input { font-size: 16px; }
 }
 @media (max-width: 560px) {
+  .individual-sliders { max-height: calc(3 * (36px + 4px + 36px) + 2 * 8px + 12px); }
   .overlay-slider { grid-template-columns: 1fr auto auto; column-gap: 10px; }
   .overlay-slider input { grid-column: 1 / -1; grid-row: 2; }
   .group-summary thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
@@ -282,6 +301,8 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
   .save-note { display: none; }
 }
 @media (max-width: 359px) {
+  .transparency-mode { font-size: 12px; }
+  .transparency-mode .mode-switch button { padding-inline: 7px; }
   .overlay-slider { column-gap: 6px; font-size: 12px; }
   .overlay-slider button { padding-inline: 6px; }
   .mode-switch button { font-size: 11px; padding-inline: 2px; }

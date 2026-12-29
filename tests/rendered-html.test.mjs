@@ -260,6 +260,37 @@ test("transparency changes only the silhouettes and preserves the original foreg
   }
 });
 
+test("individual overlay settings track each silhouette across foreground and group changes", async () => {
+  const { GroupScene } = await loadComponent("ScaleScene", {
+    "./MannequinSilhouette": await loadSilhouette(),
+    "./objectOutlines": { objectOutlines },
+  });
+  for (const count of [2, 3, 12]) {
+    const characters = Array.from({ length: count }, (_, i) => ({
+      ...character.newCharacter(), height: 188 - i * 3, transparency: [0, 100, 17, 81, undefined][i % 5],
+    }));
+    const draw = (frontSlot, individualTransparency, cast = characters) => renderToStaticMarkup(createElement(GroupScene, {
+      characters: cast, frontSlot, individualTransparency, overlaySpacing: 150, showGuides: true,
+    }));
+    const automatic = characters.map(() => ({ ...character.newCharacter() }));
+    for (const i of [0, count - 1]) {
+      const html = draw(i, true);
+      const paint = /class="group-person slot-(\d+)[^"]*" opacity="([\d.]+)" fill-opacity="([\d.]+)"/g;
+      const layers = [...html.matchAll(paint)];
+      assert.equal(layers.length, count);
+      assert.equal(html.replace(paint, "person-$1"), draw(i, false).replace(paint, "person-$1"));
+      for (const [, slot, opacity, fill] of layers) {
+        const custom = characters[slot].transparency;
+        const auto = Number(slot) === i ? .54 : Math.min(.32, 1.2 / count);
+        assert.ok(Math.abs(opacity * fill - (custom === undefined ? auto : 1 - custom / 100)) < 1e-8);
+        if (custom === 100) assert.equal(Number(opacity), 0);
+      }
+      assert.equal(draw(i, true, automatic), draw(i, false, automatic));
+    }
+    assert.equal(draw(undefined, true), draw(undefined, false));
+  }
+});
+
 test("keeps editable BMI and comparison data external", async () => {
   const [bmiSource, comparisonSource, packageSource] = await Promise.all([
     readFile(new URL("../app/data/bmi-profiles.json", import.meta.url), "utf8"),

@@ -87,6 +87,43 @@ test("overlay transparency preserves legacy contrast and validates saved and sha
   }
 });
 
+test("individual percentages belong to characters and only travel in character-specific overlays", () => {
+  const state = { ...initialState(), overlay: true, individualTransparency: true, frontSlot: 7,
+    overlaySpacing: 163, overlayTransparency: 58,
+    characters: Array.from({ length: MAX_CHARACTERS }, (_, i) => ({
+      ...newCharacter(), name: "葵".repeat(39) + i.toString(16),
+      ...(i === 1 ? {} : { transparency: Math.round(i * 100 / (MAX_CHARACTERS - 1)) }),
+    })) };
+  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))), state);
+  const hash = "#c=" + encodeShare(state);
+  assert.ok(hash.length < 6000);
+  const restored = decodeShare(hash);
+  assert.deepEqual(sharePayload(restored), sharePayload(state));
+  assert.equal(restored.individualTransparency, true);
+  assert.deepEqual(restored.characters.map(c => c.transparency), state.characters.map(c => c.transparency));
+  const saved = normalizeLibrary([{ id: "a", character: state.characters[0] }]);
+  assert.equal(normalizeCharacter(saved[0].character).transparency, 0);
+  assert.equal(regenerate(lockWeight(restored.characters.at(-1), true)).transparency, 100);
+  for (const patch of [{ individualTransparency: false }, { overlay: false }, { mode: "object" }]) {
+    const other = { ...state, ...patch };
+    assert.doesNotMatch(JSON.stringify(sharePayload(other)), /"individualTransparency"|"transparency"/);
+    assert.equal(normalizeState(other).characters.at(-1).transparency, 100);
+  }
+});
+
+test("old drafts and invalid individual values use automatic transparency", () => {
+  const old = { overlay: true, overlayTransparency: 62, characters: [newCharacter(), newCharacter(true)] };
+  assert.equal(normalizeState(old).individualTransparency, false);
+  assert.equal(normalizeState({ ...old, individualTransparency: "true" }).individualTransparency, false);
+  assert.equal(decodeShare("#c=" + encodeShare({ ...initialState(), ...old })).individualTransparency, false);
+  for (const [input, expected] of [[-1, 0], [150, 100], [19.8, 20], [null], ["43"], [NaN], [Infinity]]) {
+    const c = { ...newCharacter(), transparency: input };
+    assert.equal(normalizeCharacter(c).transparency, expected);
+    const draft = { ...initialState(), overlay: true, individualTransparency: true, characters: [c, newCharacter()] };
+    assert.equal(decodeShare("#c=" + encodeShare(draft)).characters[0].transparency, expected);
+  }
+});
+
 test("existing links stay side by side and invalid foreground selections fall back to A", () => {
   const state = initialState();
   assert.equal(decodeShare("#c=" + encodeShare(state)).overlay, false);

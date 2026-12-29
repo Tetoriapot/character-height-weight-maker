@@ -18,12 +18,14 @@ export function slotLabel(slot: number) {
 
 export type Character = {
   name: string; height: number; gender: string; bodyType: string;
+  transparency?: number;
   seed: number; weightMode: "auto" | "manual"; manualWeight: number; lockedWeight: number | null;
 };
 export type MakerState = {
   // Keep the v2 "pair" key for the people view, including larger groups.
   version: 2; characters: Character[]; mode: "pair" | "object";
   overlay: boolean; frontSlot: number; overlaySpacing: number; overlayTransparency: number;
+  individualTransparency: boolean;
   comparisonId: string; showGuides: boolean; showWeight: boolean; showBmi: boolean;
 };
 export type SavedCharacter = { id: string; character: Character; savedAt: string };
@@ -33,7 +35,7 @@ export function newCharacter(second = false): Character {
 }
 export function initialState(): MakerState {
   return { version: 2, characters: [newCharacter(), newCharacter(true)], mode: "pair", overlay: false, frontSlot: 0,
-    overlaySpacing: DEFAULT_OVERLAY_SPACING, overlayTransparency: DEFAULT_OVERLAY_TRANSPARENCY,
+    overlaySpacing: DEFAULT_OVERLAY_SPACING, overlayTransparency: DEFAULT_OVERLAY_TRANSPARENCY, individualTransparency: false,
     comparisonId: "average-man", showGuides: false, showWeight: true, showBmi: true };
 }
 function record(value: unknown): Record<string, unknown> {
@@ -55,6 +57,8 @@ export function normalizeCharacter(value: unknown, fallback = newCharacter()): C
     height: numeric(v.height, fallback.height, 100, 230),
     gender: choice(v.gender, genders, fallback.gender),
     bodyType: choice(v.bodyType, profiles, fallback.bodyType),
+    ...(typeof v.transparency === "number" && Number.isFinite(v.transparency)
+      ? { transparency: numeric(v.transparency, 0, 0, 100) } : {}),
     seed: numeric(v.seed, fallback.seed, 0, 1, 1000000),
     weightMode: v.weightMode === "manual" ? "manual" : "auto",
     manualWeight: numeric(v.manualWeight, fallback.manualWeight, 1, 500, 10),
@@ -76,6 +80,7 @@ export function normalizeState(value: unknown): MakerState {
     overlay: v.overlay === true,
     overlaySpacing: numeric(v.overlaySpacing, d.overlaySpacing, 0, MAX_OVERLAY_SPACING),
     overlayTransparency: numeric(v.overlayTransparency, d.overlayTransparency, 0, 100),
+    individualTransparency: v.individualTransparency === true,
     frontSlot: typeof v.frontSlot === "number" && Number.isInteger(v.frontSlot) && v.frontSlot >= 0 && v.frontSlot < Math.min(chars.length, MAX_CHARACTERS) ? v.frontSlot : 0,
     comparisonId: choice(v.comparisonId, comparisons, d.comparisonId),
     showGuides: v.showGuides === true,
@@ -83,6 +88,18 @@ export function normalizeState(value: unknown): MakerState {
     showBmi: v.showBmi !== false,
   };
 }
+// Automatic layers keep the original contrast. A manual percentage describes
+// the actual fill, regardless of the character's position or the group size.
+export function overlayPaint(common: number, isFront: boolean, count: number, individual?: number) {
+  const value = individual ?? common;
+  const frontFill = (100 - DEFAULT_OVERLAY_TRANSPARENCY) / 100;
+  const fill = isFront || individual !== undefined ? frontFill : Math.min(0.32, 1.2 / count);
+  const solidMix = Math.max(0, 1 - value / DEFAULT_OVERLAY_TRANSPARENCY);
+  const opacity = Math.min(1, (100 - value) / (100 - DEFAULT_OVERLAY_TRANSPARENCY));
+  const fillOpacity = fill + (1 - fill) * solidMix;
+  return { opacity, fillOpacity, transparency: Math.round(100 * (1 - opacity * fillOpacity)) };
+}
+
 export function normalizeLibrary(value: unknown): SavedCharacter[] {
   if (!Array.isArray(value)) return [];
   const ids = new Set<string>();
@@ -155,15 +172,19 @@ export function pairNotes(a: Character, b: Character) {
 // Only the displayed cast goes into a share URL. The local character library never does.
 // When both weight and BMI are hidden, no seed or exact weight is serialized.
 export function sharePayload(state: MakerState) {
+  const overlay = state.mode === "pair" && state.overlay;
+  const individual = overlay && state.individualTransparency;
   return {
     v: 2, mode: state.mode, comparisonId: state.comparisonId, showGuides: state.showGuides,
-    ...(state.mode === "pair" && state.overlay ? {
+    ...(overlay ? {
       overlay: true, frontSlot: state.frontSlot,
       overlaySpacing: state.overlaySpacing, overlayTransparency: state.overlayTransparency,
+      ...(individual ? { individualTransparency: true } : {}),
     } : {}),
     showWeight: state.showWeight, showBmi: state.showBmi,
     characters: (state.mode === "pair" ? state.characters : state.characters.slice(0, 1)).map((c) => ({
       name: c.name, height: c.height, gender: c.gender, bodyType: c.bodyType,
+      ...(individual && c.transparency !== undefined ? { transparency: c.transparency } : {}),
       ...(state.showWeight || state.showBmi ? { weight: weightFor(c) } : {}),
     })),
   };
