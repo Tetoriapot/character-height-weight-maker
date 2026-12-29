@@ -99,7 +99,7 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .character-summary .character-meta { font-size: 11px; }
 .partner-figure { fill: var(--partner); }
 .body-guides line { stroke: var(--accent); stroke-width: 1.3; stroke-dasharray: 3 3; }
-.body-guides circle { fill: var(--accent); }
+.body-guides circle { fill: var(--accent); stroke: var(--scene-bg); stroke-width: 1.2; }
 .body-guides text { fill: var(--accent-ink); font-size: 14px; font-weight: 700; }
 .guides-1 line { stroke: var(--partner); }
 .guides-1 circle, .guides-1 text { fill: var(--partner); }

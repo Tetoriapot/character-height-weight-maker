@@ -168,6 +168,9 @@ export function ScaleScene({
   const characterHeight = height * pixelsPerCm;
   const referenceHeight = partner?.height ?? comparison.height;
   const comparisonHeight = referenceHeight * pixelsPerCm;
+  // The flared skirt and coat can reach a quarter of the figure height
+  // on either side. Move the guides and labels together on tall figures.
+  const extraRoom = (c: Character) => c.gender === "neutral" ? 0 : Math.max(0, c.height * pixelsPerCm / 4 - 74);
   const difference = height - referenceHeight;
   const relativeText = difference === 0 ? "同じ高さ" : `身長差 ${Math.abs(difference)}cm`;
   const firstName = characterName(character, 0);
@@ -202,11 +205,11 @@ export function ScaleScene({
         <line className="ground-line" x1="48" y1={baseY} x2="752" y2={baseY} />
 
         <g className="character-figure">
-          <Silhouette x={270} baseY={baseY} pixelHeight={characterHeight} widthScale={widthScale} gender={gender} age={age} headScale={character.headScale} />
+          <Silhouette x={270} baseY={baseY} pixelHeight={characterHeight} widthScale={widthScale} bodyType={character.bodyType} gender={gender} age={age} headScale={character.headScale} />
         </g>
         {partner ? (
           <g className="partner-figure">
-            <Silhouette x={566} baseY={baseY} pixelHeight={comparisonHeight} widthScale={profileFor(partner).width} gender={partner.gender} age={partner.age} headScale={partner.headScale} />
+            <Silhouette x={566} baseY={baseY} pixelHeight={comparisonHeight} widthScale={profileFor(partner).width} bodyType={partner.bodyType} gender={partner.gender} age={partner.age} headScale={partner.headScale} />
           </g>
         ) : ["person", "child"].includes(comparison.kind) ? (
           <g className="comparison-figure">
@@ -226,29 +229,30 @@ export function ScaleScene({
           </g>
         )}
 
-        <g className="measurement character-measurement">
-          <line x1="188" y1={baseY - characterHeight} x2="188" y2={baseY} />
-          <line x1="180" y1={baseY - characterHeight} x2="196" y2={baseY - characterHeight} />
-          <line x1="180" y1={baseY} x2="196" y2={baseY} />
-          <rect x="145" y={baseY - characterHeight / 2 - 17} width="86" height="34" rx="17" />
-          <text x="188" y={baseY - characterHeight / 2 + 5}>{height}cm</text>
+        <g className="measurement character-measurement" transform={`translate(${-extraRoom(character)} 0)`}>
+          <line x1="144" y1={baseY - characterHeight} x2="144" y2={baseY} />
+          <line x1="136" y1={baseY - characterHeight} x2="152" y2={baseY - characterHeight} />
+          <line x1="136" y1={baseY} x2="152" y2={baseY} />
+          <rect x="101" y={baseY - characterHeight / 2 - 17} width="86" height="34" rx="17" />
+          <text x="144" y={baseY - characterHeight / 2 + 5}>{height}cm</text>
         </g>
-        <g className="measurement comparison-measurement">
-          <line x1="666" y1={baseY - comparisonHeight} x2="666" y2={baseY} />
-          <line x1="658" y1={baseY - comparisonHeight} x2="674" y2={baseY - comparisonHeight} />
-          <line x1="658" y1={baseY} x2="674" y2={baseY} />
-          <rect x="627" y={baseY - comparisonHeight / 2 - 15} width="78" height="30" rx="15" />
-          <text x="666" y={baseY - comparisonHeight / 2 + 5}>{referenceHeight}cm</text>
+        <g className="measurement comparison-measurement" transform={`translate(${partner ? extraRoom(partner) : 0} 0)`}>
+          <line x1="705" y1={baseY - comparisonHeight} x2="705" y2={baseY} />
+          <line x1="697" y1={baseY - comparisonHeight} x2="713" y2={baseY - comparisonHeight} />
+          <line x1="697" y1={baseY} x2="713" y2={baseY} />
+          <rect x="666" y={baseY - comparisonHeight / 2 - 15} width="78" height="30" rx="15" />
+          <text x="705" y={baseY - comparisonHeight / 2 + 5}>{referenceHeight}cm</text>
         </g>
         {showGuides && [character, ...(partner ? [partner] : [])].map((c, index) => (
           <g className={`body-guides guides-${index}`} key={index}>
             {landmarks(c).map((point) => {
               const cx = index === 0 ? 270 : 566;
+              const reach = 76 + extraRoom(c);
               const y = baseY - c.height * point.ratio * pixelsPerCm;
               return <g key={point.id}>
-                <line x1={cx - 53} x2={cx + 68} y1={y} y2={y} />
+                <line x1={cx - reach} x2={cx + reach} y1={y} y2={y} />
                 <circle cx={cx} cy={y} r="2.6" />
-                <text x={cx + 73} y={y + 4}>{point.label}</text>
+                <text x={cx + reach + 5} y={y + 4}>{point.label}</text>
               </g>;
             })}
           </g>

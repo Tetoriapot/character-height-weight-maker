@@ -5,6 +5,7 @@ import test from "node:test";
 import ts from "typescript";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as character from "../app/lib/character.ts";
+import silhouettes from "../app/data/silhouettes.json" with { type: "json" };
 
 async function render() {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -27,8 +28,8 @@ test("server-renders the character maker", async () => {
   assert.match(html, /身長・体重メーカー/);
   assert.match(html, /キャラクター設定/);
   assert.match(html, /ふたりの身長比較/);
-  assert.equal((html.match(/data-silhouette-style="mannequin"/g) ?? []).length, 2);
-  assert.equal((html.match(/data-pose="feet-together"/g) ?? []).length, 2);
+  assert.equal((html.match(/data-silhouette-style="character"/g) ?? []).length, 2);
+  assert.equal((html.match(/data-outfit="loose-sleeves"/g) ?? []).length, 2);
   assert.match(html, /身体位置ガイド/);
   assert.match(html, /顔・頭の大きさ/);
   assert.match(html, /サイトメニュー/);
@@ -42,46 +43,65 @@ test("server-renders the character maker", async () => {
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/);
 });
 
-test("uses hairless mannequins for every gender and keeps height fixed for all head sizes", async () => {
-  const source = await readFile(new URL("../app/components/MannequinSilhouette.tsx", import.meta.url), "utf8");
+async function loadSilhouette() {
+  const url = new URL("../app/components/MannequinSilhouette.tsx", import.meta.url);
+  const source = await readFile(url, "utf8");
   const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   });
-  const require = createRequire(import.meta.url);
+  const require = createRequire(url);
   const componentModule = { exports: {} };
   const resolve = (id) => id === "../lib/character" ? character : require(id);
   new Function("require", "module", "exports", outputText)(resolve, componentModule, componentModule.exports);
-  const Silhouette = componentModule.exports.default;
+  return componentModule.exports.default;
+}
+
+test("all three silhouettes match their supplied contours at standard settings", async () => {
+  const Silhouette = await loadSilhouette();
+  for (const { id: gender } of character.genders) {
+    const html = renderToStaticMarkup(Silhouette({ x: 0, baseY: 330, pixelHeight: 330, gender }));
+    assert.match(html, /translate\(0 330\) scale\(1\.5\)/);
+    const rings = [...html.matchAll(/M([^Z]+)Z/g)].map(([, ring]) =>
+      ring.split(" ").map(pair => {
+        const [x, y] = pair.split(",").map(Number);
+        return [x, Math.abs(y)];
+      })
+    );
+    assert.deepEqual(rings, silhouettes[gender]);
+  }
+});
+
+test("character silhouettes keep hair and shoes on the height marks for every profile", async () => {
+  const Silhouette = await loadSilhouette();
+  const outfits = { female: "ribbon-dress", male: "long-coat", neutral: "loose-sleeves" };
 
   for (const { id: gender } of character.genders) {
     for (const { id: age } of character.ages) {
-      for (const { width: widthScale } of character.profiles) {
+      const shapes = new Set();
+      for (const { id: bodyType, width: widthScale } of character.profiles) {
         for (const headScale of [0.8, 1, 1.2]) {
-          const html = renderToStaticMarkup(Silhouette({ x: 100, baseY: 300, pixelHeight: 220, gender, age, widthScale, headScale }));
-          assert.match(html, /data-pose="feet-together"/);
-          assert.match(html, /data-silhouette-style="mannequin"/);
-          assert.doesNotMatch(html, /data-hairstyle|NaN|Infinity|undefined/);
-          assert.equal((html.match(/<path /g) ?? []).length, 6);
-          assert.equal((html.match(/data-part="leg"/g) ?? []).length, 2);
-          assert.equal((html.match(/data-part="arm"/g) ?? []).length, 2);
-          assert.equal((html.match(/data-part="torso"/g) ?? []).length, 1);
-          const legs = [...html.matchAll(/data-part="leg" d="([^"]+)"/g)];
-          assert.equal(legs[0][1], legs[1][1], "both legs use the same mirrored contour");
-          const legCoordinates = legs[0][1].match(/-?\d+(?:\.\d+)?/g).map(Number);
-          const legX = legCoordinates.filter((_, index) => index % 2 === 0);
-          const legY = legCoordinates.filter((_, index) => index % 2 === 1);
-          // Bezier curves stay inside their control-point bounds. No leg crosses
-          // the centreline or extends below the common floor, including extremes.
-          assert.ok(legX.every((value) => value > 0));
-          assert.ok(Math.min(...legX) < 0.3, "closed stance retains a narrow seam");
-          assert.equal(Math.max(...legY), 0);
-          assert.ok(legY.every((value) => value >= -character.proportions(age, headScale).hip - 2));
+          const html = renderToStaticMarkup(Silhouette({ x: 100, baseY: 300, pixelHeight: 220, gender, age, bodyType, widthScale, headScale }));
+          assert.match(html, /data-silhouette-style="character"/);
+          assert.doesNotMatch(html, /NaN|Infinity|undefined/);
           assert.match(html, /translate\(100 300\) scale\(1\)/);
           const p = character.proportions(age, headScale);
+          const outfit = outfits[gender];
+          assert.ok(html.includes('data-outfit="' + outfit + '"'));
+          assert.match(html, /fill-rule="evenodd"/);
+          const d = html.match(/ d="([^"]+)"/)[1];
+          const coords = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)];
+          const ys = coords.map(([, , y]) => Number(y));
+          assert.equal(Math.min(...ys), -220);
+          assert.equal(Math.max(...ys), 0);
+          assert.equal((d.match(/M/g) ?? []).length, silhouettes[gender].length);
+          const crownX = silhouettes[gender][0][0][0];
+          assert.ok(Math.abs(Number(coords[0][1]) - crownX * p.radius / character.proportions("adult").radius) < 0.006);
+          shapes.add(d);
           assert.equal(p.headCenter + p.radius, 220);
           assert.ok(p.shoulder > p.waist);
         }
       }
+      assert.equal(shapes.size, character.profiles.length * 3);
     }
   }
 });

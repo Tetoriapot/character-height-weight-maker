@@ -1,8 +1,10 @@
 /** Inline resolved SVG paint so html2canvas can rasterize external CSS and theme variables. */
 async function inlineSvgImages(root: HTMLElement, doc: Document) {
-  // html2canvas freezes every SVG computed style while cloning. Release those
-  // copies so export width and transparent-theme overrides can take effect.
-  root.querySelectorAll("svg, svg *").forEach((node) => node.removeAttribute("style"));
+  // Release the cloned screen dimensions but keep transitions disabled. Even
+  // the reduced-motion transition can otherwise freeze the first frame at phone width.
+  root.querySelectorAll<SVGElement>("svg, svg *").forEach((node) => {
+    node.style.cssText = "transition-property: none";
+  });
   const properties = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "font-family", "font-size", "font-weight", "text-anchor", "opacity", "stop-color", "stop-opacity", "display"];
   for (const source of Array.from(root.querySelectorAll("svg"))) {
     const bounds = source.getBoundingClientRect();
