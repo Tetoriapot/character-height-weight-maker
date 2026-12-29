@@ -1,5 +1,8 @@
 import { useId } from "react";
-import { characterName, landmarks, profileFor, slotLabel, DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING, type Character } from "../lib/character";
+import {
+  characterName, landmarks, profileFor, slotLabel, DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING,
+  DEFAULT_OVERLAY_TRANSPARENCY, type Character,
+} from "../lib/character";
 import Silhouette from "./MannequinSilhouette";
 import { objectOutlines } from "./objectOutlines";
 
@@ -170,9 +173,10 @@ function BodyGuides({ character, index, cx, pointX = cx, reach, baseY, pixelsPer
 
 type GroupProps = { characters: Character[]; showGuides: boolean };
 
-function OverlayScene({ characters, showGuides, frontSlot, description, overlaySpacing }: GroupProps & {
-  frontSlot: number; description: string; overlaySpacing: number;
-}) {
+type OverlaySettings = { frontSlot: number; overlaySpacing: number; overlayTransparency: number };
+
+function OverlayScene({ characters, showGuides, frontSlot, description, overlaySpacing, overlayTransparency }:
+  GroupProps & OverlaySettings & { description: string }) {
   const baseY = 430;
   const pixelsPerCm = 1.65;
   const gaps = characters.length - 1;
@@ -189,6 +193,12 @@ function OverlayScene({ characters, showGuides, frontSlot, description, overlayS
   const front = figures[frontSlot];
   const ranked = [...figures].sort((a, b) => a.top - b.top);
   const layers = [...ranked.filter(f => f.i !== frontSlot), front];
+  // Keep the original, count-dependent contrast at the default. Below it, fill
+  // each figure towards solid. Above it, fade the outline and fill together.
+  const frontFill = (100 - DEFAULT_OVERLAY_TRANSPARENCY) / 100;
+  const backFill = Math.min(0.32, 1.2 / characters.length);
+  const solidMix = Math.max(0, 1 - overlayTransparency / DEFAULT_OVERLAY_TRANSPARENCY);
+  const opacity = Math.min(1, (100 - overlayTransparency) / (100 - DEFAULT_OVERLAY_TRANSPARENCY));
   // Split by slot, even when all figures have the same x at zero spacing.
   const remaining = [Math.ceil(figures.length / 2), Math.floor(figures.length / 2)];
   const nextY = [40, 40];
@@ -212,18 +222,22 @@ function OverlayScene({ characters, showGuides, frontSlot, description, overlayS
       <HeightGrid baseY={baseY} pixelsPerCm={pixelsPerCm} width={width} />
     </g>
     {labels}
-    {layers.map(({ c, i, cx }) => <g key={i} className={`group-person slot-${i}${i === frontSlot ? " foreground" : ""}`}
-      fillOpacity={i === frontSlot ? 0.54 : Math.min(0.32, 1.2 / characters.length)}>
-      <Silhouette x={cx} baseY={baseY} pixelHeight={c.height * pixelsPerCm} widthScale={profileFor(c).width} bodyType={c.bodyType} gender={c.gender} />
-    </g>)}
+    {layers.map(({ c, i, cx }) => {
+      const fill = i === frontSlot ? frontFill : backFill;
+      return <g key={i} className={`group-person slot-${i}${i === frontSlot ? " foreground" : ""}`}
+        opacity={opacity} fillOpacity={fill + (1 - fill) * solidMix}>
+        <Silhouette x={cx} baseY={baseY} pixelHeight={c.height * pixelsPerCm} widthScale={profileFor(c).width} bodyType={c.bodyType} gender={c.gender} />
+      </g>;
+    })}
     {showGuides && <BodyGuides character={front.c} index={frontSlot} cx={400} pointX={front.cx} reach={142 + pad} baseY={baseY} pixelsPerCm={pixelsPerCm} />}
     <text className={`front-label slot-${frontSlot}`} x="400" y="464">最前面　{slotLabel(frontSlot)}　{front.c.height}cm</text>
   </svg>;
 }
 
-export function GroupScene({ characters, showGuides, frontSlot, overlaySpacing = DEFAULT_OVERLAY_SPACING }: GroupProps & {
-  frontSlot?: number; overlaySpacing?: number;
-}) {
+export function GroupScene({
+  characters, showGuides, frontSlot, overlaySpacing = DEFAULT_OVERLAY_SPACING,
+  overlayTransparency = DEFAULT_OVERLAY_TRANSPARENCY,
+}: GroupProps & Partial<OverlaySettings>) {
   const heights = characters.map((c) => c.height);
   const tallest = Math.max(...heights);
   const range = tallest - Math.min(...heights);
@@ -231,7 +245,8 @@ export function GroupScene({ characters, showGuides, frontSlot, overlaySpacing =
   return <div className="group-scene">
     <div className="group-range">最大の身長差 <strong>{range}cm</strong></div>
     {frontSlot !== undefined
-      ? <OverlayScene characters={characters} frontSlot={frontSlot} description={description} showGuides={showGuides} overlaySpacing={overlaySpacing} />
+      ? <OverlayScene characters={characters} frontSlot={frontSlot} description={description} showGuides={showGuides}
+          overlaySpacing={overlaySpacing} overlayTransparency={overlayTransparency} />
       : <LineupScene characters={characters} tallest={tallest} description={description} showGuides={showGuides} />}
   </div>;
 }

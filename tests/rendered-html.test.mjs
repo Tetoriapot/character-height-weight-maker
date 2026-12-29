@@ -227,6 +227,39 @@ test("overlays stagger figures on one floor and keep labels and guides attached 
   }
 });
 
+test("transparency changes only the silhouettes and preserves the original foreground contrast", async () => {
+  const { GroupScene } = await loadComponent("ScaleScene", {
+    "./MannequinSilhouette": await loadSilhouette(),
+    "./objectOutlines": { objectOutlines },
+  });
+  for (const n of [2, 5, 12]) {
+    const characters = Array.from({ length: n }, () => character.newCharacter());
+    const draw = (overlayTransparency, overlay = true) => renderToStaticMarkup(createElement(GroupScene, {
+      characters, showGuides: true, frontSlot: overlay ? 1 : undefined, overlaySpacing: 135, overlayTransparency,
+    }));
+    const standard = draw();
+    assert.equal(draw(46), standard);
+    assert.equal(draw(0, false), draw(100, false));
+    const paint = /class="group-person slot-(\d+)[^"]*" opacity="([\d.]+)" fill-opacity="([\d.]+)"/g;
+    const previous = Array(n).fill(Infinity);
+    for (const value of [0, 23, 46, 73, 100]) {
+      const svg = draw(value);
+      assert.equal(svg.replace(paint, "person-$1"), standard.replace(paint, "person-$1"));
+      const layers = [...svg.matchAll(paint)];
+      assert.equal(layers.length, n);
+      for (const [, slot, opacity, fill] of layers) {
+        const alpha = Number(opacity) * Number(fill);
+        assert.ok(alpha < previous[slot]);
+        previous[slot] = alpha;
+        if (slot === "1") assert.ok(Math.abs(alpha - (100 - value) / 100) < 1e-8);
+        if (value === 0) assert.equal(alpha, 1);
+        if (value === 46) assert.equal(alpha, slot === "1" ? 0.54 : Math.min(0.32, 1.2 / n));
+        if (value === 100) assert.equal(Number(opacity), 0);
+      }
+    }
+  }
+});
+
 test("keeps editable BMI and comparison data external", async () => {
   const [bmiSource, comparisonSource, packageSource] = await Promise.all([
     readFile(new URL("../app/data/bmi-profiles.json", import.meta.url), "utf8"),

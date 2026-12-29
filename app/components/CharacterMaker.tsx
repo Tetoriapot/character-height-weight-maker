@@ -8,7 +8,7 @@ import {
   slotLabel, newCharacter, genders, comparisons, profileFor, weightFor, bmiFor, characterName, landmarks, pairNotes,
   initialState, normalizeState, normalizeCharacter, normalizeLibrary, regenerate, encodeShare, decodeShare,
   STORAGE_KEY, LEGACY_KEY, LIBRARY_KEY, MAX_SAVED, MAX_CHARACTERS,
-  DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING,
+  DEFAULT_OVERLAY_SPACING, MAX_OVERLAY_SPACING, DEFAULT_OVERLAY_TRANSPARENCY,
   type Character, type MakerState, type SavedCharacter,
 } from "../lib/character";
 
@@ -28,6 +28,21 @@ function CharacterSummary({ character: c, slot, state }: { character: Character;
     </div>
     <div className="character-meta"><span>{genders.find((g) => g.id === c.gender)?.label}</span></div>
   </section>;
+}
+
+function OverlaySlider({ id, label, value, max, standard, onChange }: {
+  id: string; label: string; value: number; max: number; standard: number; onChange: (value: number) => void;
+}) {
+  return <div className="overlay-slider">
+    <label htmlFor={id}>{label}</label>
+    <input id={id} className="height-range" type="range" min={0} max={max}
+      value={value} aria-valuetext={`${value}%`}
+      style={{ "--range-progress": `${100 * value / max}%` } as CSSProperties}
+      onChange={e => onChange(e.currentTarget.valueAsNumber)} />
+    <output htmlFor={id}>{value}%</output>
+    <button type="button" aria-label={`${label}を標準に戻す`} disabled={value === standard}
+      onClick={() => onChange(standard)}>標準に戻す</button>
+  </div>;
 }
 
 function GroupSummary({ state }: { state: MakerState }) {
@@ -328,18 +343,17 @@ export default function CharacterMaker() {
               <CharacterSummary character={a} slot={0} state={state} />
               {people && <CharacterSummary character={b} slot={1} state={state} />}
             </div>}
-          {overlay && <div className="overlay-spacing" data-html2canvas-ignore="true">
-            <label htmlFor="overlay-spacing">横のずれ幅</label>
-            <input id="overlay-spacing" className="height-range" type="range" min={0} max={MAX_OVERLAY_SPACING}
-              value={state.overlaySpacing} aria-valuetext={`${state.overlaySpacing}%`}
-              style={{ "--range-progress": `${100 * state.overlaySpacing / MAX_OVERLAY_SPACING}%` } as CSSProperties}
-              onChange={e => change({ ...state, overlaySpacing: e.currentTarget.valueAsNumber })} />
-            <output htmlFor="overlay-spacing">{state.overlaySpacing}%</output>
-            <button type="button" disabled={state.overlaySpacing === DEFAULT_OVERLAY_SPACING}
-              onClick={() => change({ ...state, overlaySpacing: DEFAULT_OVERLAY_SPACING })}>標準に戻す</button>
+          {overlay && <div className="overlay-controls" data-html2canvas-ignore="true">
+            <OverlaySlider id="overlay-spacing" label="横のずれ幅" value={state.overlaySpacing}
+              max={MAX_OVERLAY_SPACING} standard={DEFAULT_OVERLAY_SPACING}
+              onChange={overlaySpacing => change({ ...state, overlaySpacing })} />
+            <OverlaySlider id="overlay-transparency" label="シルエットの透明度" value={state.overlayTransparency}
+              max={100} standard={DEFAULT_OVERLAY_TRANSPARENCY}
+              onChange={overlayTransparency => change({ ...state, overlayTransparency })} />
           </div>}
           {group || overlay
-            ? <GroupScene characters={characters} showGuides={state.showGuides} frontSlot={overlay ? state.frontSlot : undefined} overlaySpacing={state.overlaySpacing} />
+            ? <GroupScene characters={characters} showGuides={state.showGuides} frontSlot={overlay ? state.frontSlot : undefined}
+                overlaySpacing={state.overlaySpacing} overlayTransparency={state.overlayTransparency} />
             : <ScaleScene character={a} partner={people ? b : undefined} comparison={comparison} showGuides={state.showGuides} />}
           {group && <GroupSummary state={state} />}
           {state.showGuides && <GuideTable characters={people ? characters : [a]} />}

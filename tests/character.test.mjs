@@ -31,7 +31,8 @@ test("groups retain slot order, settings, guide visibility and exact weights", (
     const characters = Array.from({ length: count }, (_, i) => ({
       ...newCharacter(), height: 100 + Math.round(i * 130 / (count - 1)), name: "葵".repeat(39) + i.toString(16), lockedWeight: 61.5 + i,
     }));
-    const state = { ...initialState(), characters, showGuides: true, overlay: true, frontSlot: count - 1, overlaySpacing: count * 13 };
+    const state = { ...initialState(), characters, showGuides: true, overlay: true, frontSlot: count - 1,
+      overlaySpacing: count * 13, overlayTransparency: count * 8 };
     assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(state))), state);
     const hash = "#c=" + encodeShare(state);
     assert.ok(hash.length < 6000);
@@ -40,6 +41,7 @@ test("groups retain slot order, settings, guide visibility and exact weights", (
     assert.equal(decodeShare(hash).frontSlot, count - 1);
     assert.equal(decodeShare(hash).overlay, true);
     assert.equal(decodeShare(hash).overlaySpacing, state.overlaySpacing);
+    assert.equal(decodeShare(hash).overlayTransparency, state.overlayTransparency);
     state.showWeight = false;
     state.showBmi = false;
     const hidden = sharePayload(state);
@@ -49,6 +51,7 @@ test("groups retain slot order, settings, guide visibility and exact weights", (
     assert.deepEqual(sharePayload(state).characters, hidden.characters.slice(0, 1));
     assert.ok(!("frontSlot" in sharePayload(state)) && !("overlay" in sharePayload(state)));
     assert.ok(!("overlaySpacing" in sharePayload(state)));
+    assert.ok(!("overlayTransparency" in sharePayload(state)));
     assert.deepEqual(normalizeState(state).characters, characters);
   }
 });
@@ -64,6 +67,23 @@ test("spacing defaults to the previous offset, validates saved values and only t
     const draft = { ...state, overlaySpacing: input };
     assert.equal(normalizeState(draft).overlaySpacing, expected);
     assert.equal(decodeShare("#c=" + encodeShare(draft)).overlaySpacing, expected);
+  }
+});
+
+test("overlay transparency preserves legacy contrast and validates saved and shared percentages", () => {
+  const state = { ...initialState(), overlay: true, overlaySpacing: 137 };
+  assert.equal(state.overlayTransparency, 46);
+  assert.ok(!("overlayTransparency" in sharePayload({ ...state, overlay: false })));
+  const legacy = sharePayload(state);
+  delete legacy.overlayTransparency;
+  assert.equal(normalizeState(legacy).overlayTransparency, 46);
+  const restored = decodeShare("#c=" + Buffer.from(JSON.stringify(legacy)).toString("base64url"));
+  assert.equal(restored.overlayTransparency, 46);
+  assert.equal(restored.overlaySpacing, 137);
+  for (const [value, expected] of [[0, 0], [100, 100], [-1, 0], [110, 100], [32.6, 33], ["20", 46], [null, 46], [NaN, 46]]) {
+    const draft = { ...state, overlayTransparency: value };
+    assert.equal(normalizeState(draft).overlayTransparency, expected);
+    assert.equal(decodeShare("#c=" + encodeShare(draft)).overlayTransparency, expected);
   }
 });
 
