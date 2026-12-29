@@ -221,7 +221,18 @@ export default function CharacterMaker() {
   }
 
   return <main className="site-shell" id="top">
-    <header className="site-header"><h1><a href="#top" aria-label="身長・体重メーカー トップへ"><Brand /></a></h1><HeaderTools theme={theme} onThemeChange={setTheme} /></header>
+    <header className="site-header">
+      <h1><a href="#top" aria-label="身長・体重メーカー トップへ"><Brand /></a></h1>
+      <div className="view-controls" role="group" aria-label="比較結果の表示設定">
+        <label className="check-control"><input type="checkbox" checked={state.showGuides} onChange={(e) => change({ ...state, showGuides: e.target.checked })} />身体位置ガイド</label>
+        <div className="visibility-controls" role="group" aria-labelledby="visibility-label">
+          <span id="visibility-label">カード・URLに表示</span>
+          <label className="check-control"><input type="checkbox" checked={state.showWeight} onChange={(e) => change({ ...state, showWeight: e.target.checked })} />体重</label>
+          <label className="check-control"><input type="checkbox" checked={state.showBmi} onChange={(e) => change({ ...state, showBmi: e.target.checked })} />BMI</label>
+        </div>
+      </div>
+      <HeaderTools theme={theme} onThemeChange={setTheme} />
+    </header>
     <section className="hero" hidden><p className="eyebrow"><span />CREATOR&apos;S TOOL #01</p><h1>キャラクターの<br className="mobile-break" /><em>身長・体格</em>を比較</h1>
       <p className="hero-copy">最大{MAX_CHARACTERS}人の身長差と、目・肩・腰・膝の位置を確認。<br />身近な物との比較を、創作資料として保存できます。</p>
       <div className="hero-points"><span>✓ 2〜{MAX_CHARACTERS}人で比較</span><span>✓ キャラ保存</span><span>✓ PNG・URL共有</span></div>
@@ -274,10 +285,6 @@ export default function CharacterMaker() {
         </section>
       </div>
       <section className="result-column" aria-labelledby="result-heading">
-        <div className="view-controls">
-          <label className="check-control"><input type="checkbox" checked={state.showGuides} onChange={(e) => change({ ...state, showGuides: e.target.checked })} />身体位置ガイド</label>
-          <div className="visibility-controls"><span>カード・URLに表示：</span><label className="check-control"><input type="checkbox" checked={state.showWeight} onChange={(e) => change({ ...state, showWeight: e.target.checked })} />体重</label><label className="check-control"><input type="checkbox" checked={state.showBmi} onChange={(e) => change({ ...state, showBmi: e.target.checked })} />BMI</label></div>
-        </div>
         {!people && <div className="object-choices"><div className="comparison-controls"><h3>何と比べる？</h3><label className="comparison-select-wrap"><span className="sr-only">比較対象を選択</span><select value={state.comparisonId} onChange={(e) => change({ ...state, comparisonId: e.target.value })}>
           {Array.from(new Set(comparisons.map((c) => c.group))).map((group) => <optgroup key={group} label={group}>{comparisons.filter((c) => c.group === group).map((c) => <option key={c.id} value={c.id}>{c.label}（{c.height}cm）</option>)}</optgroup>)}
         </select></label></div><div className="quick-comparisons">{["average-man", "average-woman", "door", "vending-machine", "kei-car"].map((id) => {

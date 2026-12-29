@@ -34,7 +34,11 @@ test("server-renders the character maker", async () => {
   assert.match(html, /ふたりの身長比較/);
   assert.equal((html.match(/data-silhouette-style="character"/g) ?? []).length, 2);
   assert.equal((html.match(/data-outfit="loose-sleeves"/g) ?? []).length, 2);
-  assert.match(html, /身体位置ガイド/);
+  const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[1] ?? "";
+  assert.match(header, /身体位置ガイド/);
+  assert.match(header, /カード・URLに表示[\s\S]*体重[\s\S]*BMI/);
+  assert.equal((header.match(/type="checkbox"/g) ?? []).length, 3);
+  assert.equal((html.match(/class="view-controls"/g) ?? []).length, 1);
   assert.doesNotMatch(html, /顔・頭の大きさ|年齢|head-size|age-grid/);
   assert.match(html, /キャラを追加/);
   assert.match(html, /サイトメニュー/);
