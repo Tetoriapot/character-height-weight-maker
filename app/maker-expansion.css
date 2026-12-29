@@ -97,12 +97,12 @@ button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .secondary-button:hover { border-color: var(--accent); background: var(--surface-blue); }
 .library-save { margin-top: 10px; width: 100%; }
 .library-panel { margin-top: 18px; padding: 22px; border: 1px solid var(--line); border-radius: 20px; background: var(--card-bg); }
-.library-heading { display: flex; align-items: center; justify-content: space-between; }
+.library-heading:not([hidden]) { display: flex; align-items: center; justify-content: space-between; }
 .library-heading h2 { font-size: 16px; font-weight: 800; margin: 0; }
 .library-heading > span { font-size: 11px; color: var(--muted); }
 .library-empty { padding: 20px 0 8px; color: var(--muted); text-align: center; font-size: 12px; line-height: 1.9; }
-.saved-list { padding: 0; margin: 16px 0 0; list-style: none; max-height: 420px; overflow: auto; }
-.saved-list li { padding: 12px 0; border-top: 1px solid var(--line); }
+.saved-list { padding: 0; margin: 0; list-style: none; max-height: 420px; overflow: auto; }
+.saved-list li + li { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .saved-list strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
 .saved-list small { font-size: 11px; color: var(--muted); }
 .library-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
